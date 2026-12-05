@@ -1,34 +1,32 @@
 #!/usr/bin/env python3
-"""Export bounded public queries; ordinary interactive queries use native MCP."""
+"""Query the published HTTP API and save complete model results."""
 
 import argparse
 import json
 import re
 import sys
-import urllib.parse
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from public_data import api_url, fetch_json, load_json
+from public_data import api_url, load_json
+from query import query_data
 
 BASE = api_url("/models/equity-fund-timeseries-factor")
 
 
-def fetch(endpoint, params):
-    query = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
-    return fetch_json(f"{BASE}/{endpoint}?{query}", timeout=45)
+def fetch(endpoint, params, **inputs):
+    return query_data("/models/equity-fund-timeseries-factor/" + endpoint, params, **inputs)
 
 
-def export_history(code, start=None, end=None):
+def export_history(code, start=None, end=None, **inputs):
     if not end:
         end = fetch("info", {}).get("end_date")
     rows = []
     factor_dates = set()
     for _ in range(20):
-        payload = fetch("history", {"fund_code": code, "start": start, "end": end, "limit": 5000})
+        payload = fetch("history", {"fund_code": code, "start": start, "end": end, "limit": 5000}, **inputs)
         rows.extend(payload["rows"])
         factor_dates.update(payload.get("factor_dates", []))
         if not payload["has_more"]:
@@ -52,7 +50,7 @@ def export_alpha_peers(history):
                 "fund_code": history["fund_code"],
                 "start": start,
                 "end": history["rows"][-1]["model_date"],
-                "limit": 5000,
+                "limit": 500,
             },
         )
         if peers.get("fund_code") != history["fund_code"]:
@@ -72,7 +70,8 @@ def export_alpha_peers(history):
 
 
 def export_style_map(code, end=None, history=None):
-    history = history if history is not None else export_history(code, end=end)
+    # Style charts use model estimates, not raw disclosed convertible allocations.
+    history = history if history is not None else export_history(code, end=end, model_only=True)
     normalized = code.upper() if code.upper().endswith(".OF") else code.upper() + ".OF"
     if (
         history.get("fund_code") != normalized
@@ -94,6 +93,7 @@ def export_style_map(code, end=None, history=None):
                 "limit": 200,
                 "offset": offset,
             },
+            model_only=True,
         )
 
     first = page(0)
@@ -121,7 +121,7 @@ def export_style_map(code, end=None, history=None):
                 "start": start,
                 "end": latest["model_date"],
                 "frequency": "daily",
-                "limit": 5000,
+                "limit": 500,
             },
         )
         if result.get("fund_code") != normalized or result.get("frequency") != "daily":
@@ -179,6 +179,9 @@ def main():
     style_map.add_argument("--history", type=Path, help="Reuse a complete saved history response")
     for sub in (history, cross, comparison, style_map):
         sub.add_argument("--output", type=Path, required=True)
+    for sub in (history, cross):
+        sub.add_argument("--input-workbook", type=Path)
+        sub.add_argument("--model-only", action="store_true")
     args = parser.parse_args()
     if args.command in {"history", "comparison", "style-map"} and not re.fullmatch(
         r"\d{6}(?:!\d+)?(?:\.OF)?", args.fund_code, re.IGNORECASE
@@ -206,6 +209,7 @@ def main():
             args.fund_code,
             str(args.start) if args.start else None,
             str(args.end) if args.end else None,
+            market_workbook=args.input_workbook, model_only=args.model_only,
         )
         if args.with_alpha_peers:
             payload = export_alpha_peers(payload)
@@ -222,6 +226,7 @@ def main():
                 "limit": args.limit,
                 "offset": args.offset,
             },
+            market_workbook=args.input_workbook, model_only=args.model_only,
         )
     # Only write after a complete successful response; no partial snapshot on network failure.
     args.output.parent.mkdir(parents=True, exist_ok=True)

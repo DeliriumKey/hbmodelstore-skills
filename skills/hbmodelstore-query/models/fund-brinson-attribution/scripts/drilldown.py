@@ -28,7 +28,7 @@ def sum_known(values):
 
 
 def stock_weights(row):
-    """Stock API legacy market_weight is scaled NAV weight, unlike industry rows."""
+    """Both weights use beginning holdings; market_weight is attribution NAV weight."""
     holding = numeric(row.get("portfolio_nav_weight", row.get("holding_nav_weight")))
     attribution = numeric(row.get("portfolio_market_weight", row.get("attribution_nav_weight")))
     return {
@@ -41,12 +41,26 @@ def stock_weights(row):
     }
 
 
+def period_dates(period):
+    return {
+        "period_start": period["period_start"],
+        "period_end": period["period_end"],
+        "holding_report_date": period["period_start"],
+    }
+
+
 def normalize_detail(detail):
     if detail is None or not isinstance(detail.get("securities"), list):
         return detail
+    period = detail.get("period")
+    dates = period_dates(period) if period else {}
+    holding_date = {"holding_report_date": dates["holding_report_date"]} if dates else {}
     return {
         **detail,
-        "securities": [{**row, **stock_weights(row)} for row in detail.get("securities", [])],
+        **({"period": {**period, **dates}} if period else {}),
+        "securities": [
+            {**row, **stock_weights(row), **holding_date} for row in detail.get("securities", [])
+        ],
     }
 
 
@@ -155,8 +169,7 @@ def security_history(payload, codes, *, market="A_SHARE", segment=0):
         for code in codes:
             row = by_code.get(code)
             base = {
-                "period_start": period["period_start"],
-                "period_end": period["period_end"],
+                **period_dates(period),
                 "market_code": market,
                 "security_code": code,
             }
@@ -233,8 +246,7 @@ def industry_history(payload, industry, *, standard=None, market="A_SHARE", segm
             None,
         )
         base = {
-            "period_start": period["period_start"],
-            "period_end": period["period_end"],
+            **period_dates(period),
             "market_code": market,
             "industry_standard": standard,
             "industry_code": code,
@@ -346,8 +358,7 @@ def security_groups(payload, codes, *, market="A_SHARE", segment=0):
             values = group_values(rows)
             result.append(
                 {
-                    "period_start": period["period_start"],
-                    "period_end": period["period_end"],
+                    **period_dates(period),
                     "group": group,
                     **values,
                     "linked_selection_contribution": values["selection_contribution"]

@@ -14,6 +14,10 @@ export function monthRange(month) {
 }
 
 export function isFullySubscribed(row) {
+  if (row.maximum_subscription_amount != null) {
+    const amount = Number(row.subscription_amount), cap = Number(row.maximum_subscription_amount);
+    return Number.isFinite(amount) && Number.isFinite(cap) && cap > 0 && amount >= cap;
+  }
   const requested = Number(row.subscription_units), cap = Number(row.subscription_cap);
   return Number.isFinite(requested) && Number.isFinite(cap) && cap > 0 && requested >= cap;
 }
@@ -96,8 +100,9 @@ export function detailsForMonth(scenario, month = null) {
 /**
  * Sort raw values before pagination; displayed rounding never determines the order.
  * @template {{ listing_date: string, code: string, name: string, first_day_return_pct: number | string,
- * allocation_rate: number | string, issue_price: number | string,
- * subscription_units: number | string, subscription_cap: number | string,
+ * allocation_rate?: number | string, issue_price?: number | string,
+ * subscription_units?: number | string, subscription_cap?: number | string,
+ * subscription_amount?: number | string, maximum_subscription_amount?: number | string,
  * return_pct: number | string }} T
  * @param {T[]} records
  * @param {number} column
@@ -106,10 +111,13 @@ export function detailsForMonth(scenario, month = null) {
  */
 export function sortIssuanceDetails(records, column, descending = true) {
   const value = row => [row.listing_date, row.code, row.name, Number(row.first_day_return_pct),
-    Number(row.allocation_rate), Number(row.subscription_units) * Number(row.issue_price),
-    Number(row.subscription_units) / Number(row.subscription_cap), Number(row.return_pct)][column];
+    row.allocation_rate == null ? null : Number(row.allocation_rate),
+    row.subscription_amount == null ? Number(row.subscription_units) * Number(row.issue_price) : Number(row.subscription_amount),
+    row.maximum_subscription_amount == null ? Number(row.subscription_units) / Number(row.subscription_cap)
+      : Number(row.subscription_amount) / Number(row.maximum_subscription_amount), Number(row.return_pct)][column];
   return [...records].sort((left, right) => {
     const a = value(left), b = value(right);
+    if (a == null || b == null) return a == null && b == null ? 0 : a == null ? 1 : -1;
     const comparison = typeof a === 'string' && typeof b === 'string'
       ? a.localeCompare(b, 'zh-CN') : Number(a) - Number(b);
     return descending ? -comparison : comparison;

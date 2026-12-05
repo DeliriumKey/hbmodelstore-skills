@@ -11,6 +11,7 @@ from datetime import date
 from bond_fund_data import (
     ApiRequestError,
     fetch_json,
+    query_data,
 )
 from bond_fund_data import (
     fetch_alpha_history as fetch_alpha_history_data,
@@ -128,7 +129,14 @@ def fetch(
     params: list[tuple[str, str]],
     *,
     base_url: str = MODEL_URL,
+    market_workbook=None,
+    model_only=False,
 ) -> object:
+    if base_url == DISCLOSED_DURATION_URL:
+        return query_data(
+            "/models/bond-fund-timeseries-factor/disclosed-duration/" + endpoint,
+            dict(params), market_workbook=market_workbook, model_only=model_only,
+        )
     query = urllib.parse.urlencode(params)
     url = f"{base_url}/{endpoint}"
     if query:
@@ -149,9 +157,10 @@ def request(
     params: list[tuple[str, str]],
     *,
     base_url: str = MODEL_URL,
+    **kwargs,
 ) -> int:
     try:
-        payload = fetch(endpoint, params, base_url=base_url)
+        payload = fetch(endpoint, params, base_url=base_url, **kwargs)
     except ApiRequestError as exc:
         print_error(exc)
         return 1
@@ -359,6 +368,8 @@ def parser() -> argparse.ArgumentParser:
     )
     disclosed_history.add_argument("--start", type=iso_date)
     disclosed_history.add_argument("--end", type=iso_date)
+    disclosed_history.add_argument("--input-workbook")
+    disclosed_history.add_argument("--model-only", action="store_true")
 
     alpha_cross_section = commands.add_parser(
         "alpha-cross-section",
@@ -464,7 +475,8 @@ def main() -> int:
             params.append(("start", args.start))
         if args.end is not None:
             params.append(("end", args.end))
-        return request("history", params, base_url=DISCLOSED_DURATION_URL)
+        return request("history", params, base_url=DISCLOSED_DURATION_URL,
+                       market_workbook=args.input_workbook, model_only=args.model_only)
     if args.command == "alpha-history":
         return request_alpha_history(
             args.fund_code,

@@ -6,6 +6,6 @@ dependencies:
   tools:
     - type: "mcp"
       value: "hbmodelstore"
-      description: "hbmodelstore 模型数据与方法文档只读查询"
+      description: "hbmodelstore 方法文档与 HTTP API 定义查询；取数由 Skill 脚本负责"
       transport: "streamable_http"
       url: "https://api.delirium.com.cn/mcp"

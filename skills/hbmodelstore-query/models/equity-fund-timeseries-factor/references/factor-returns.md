@@ -18,7 +18,7 @@
 
 ## 查询与绘图
 
-调用 `get_equity_factor_returns` 获取日度序列，沿 `next_start` 读取至 `has_more=false`。
+调用 `GET /models/equity-fund-timeseries-factor/factor-returns` 获取日度序列，沿 `next_start` 读取至 `has_more=false`。
 生成可切换区间的面板时，读取截至本轮讨论末日的完整历史，不把讨论起日作为查询 `start`。
 绘图命令的 `--start`、`--end` 只设置初始展示区间，完整数据仍留在 HTML 中，近一年、近三年和全部可直接切换。
 未指定展示区间时默认近一年。API 的 `start`、`end` 继续用于按范围取数，按需计算与面板展示分别选择。

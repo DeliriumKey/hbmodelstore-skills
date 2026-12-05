@@ -18,6 +18,7 @@ from bond_fund_data import (
     fetch_json,
     is_numeric,
     load_alpha_history,
+    query_data,
     response_error,
 )
 from chart_assets import inline_chart_style
@@ -209,7 +210,7 @@ def validate_disclosed_duration_payload(
         if previous_date is not None and report_date <= previous_date:
             raise response_error("disclosed-duration points must be ordered by report_date")
         previous_date = report_date
-        if not is_numeric(point.get("disclosed_duration")):
+        if point.get("disclosed_duration") is not None and not is_numeric(point["disclosed_duration"]):
             raise response_error(
                 f"disclosed-duration points[{index}].disclosed_duration must be numeric"
             )
@@ -252,15 +253,18 @@ def fetch_disclosed_duration_history(
     *,
     start: str | None,
     end: str | None,
-    model_url: str = DISCLOSED_DURATION_URL,
+    market_workbook=None,
+    model_only=False,
 ) -> dict[str, object]:
     params: list[tuple[str, str]] = [("fund_code", fund_code)]
     if start is not None:
         params.append(("start", start))
     if end is not None:
         params.append(("end", end))
-    url = f"{model_url}/history?{urllib.parse.urlencode(params)}"
-    payload = fetch_json(url)
+    payload = query_data(
+        "/models/bond-fund-timeseries-factor/disclosed-duration/history", dict(params),
+        market_workbook=market_workbook, model_only=model_only,
+    )
     return validate_disclosed_duration_payload(
         payload,
         expected_fund_code=fund_code,
@@ -430,7 +434,8 @@ def _chart_fields(chart_kinds: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(fields))
 
 
-def _chart_section(kind: str, *, metadata: str, safe_code: str) -> str:
+def _chart_section(kind: str, *, metadata: str, safe_code: str, local_disclosure=False) -> str:
+    placeholder = '<span class="local-data-placeholder" role="img" aria-label="由本地 Excel 提供"></span>' if local_disclosure else ''
     if kind == "duration":
         return f"""
 <section class="chart-panel" aria-labelledby="duration-title">
@@ -439,7 +444,7 @@ def _chart_section(kind: str, *, metadata: str, safe_code: str) -> str:
       <h1 id="duration-title" class="compact-title">修正久期时序</h1>
       <div class="duration-legend" aria-label="图例">
         <span class="duration-legend-item"><i class="duration-line"></i>30 日模型估计</span>
-        <span class="duration-legend-item"><i class="duration-dot"></i>报告期披露久期</span>
+        <span class="duration-legend-item"><i class="duration-dot"></i>报告期披露久期{placeholder}</span>
       </div>
     </div>
     <div class="meta">{metadata}</div>
@@ -506,7 +511,8 @@ def render_chart_document(
     )
     safe_code = escape(code)
     chart_body = "\n".join(
-        _chart_section(kind, metadata=metadata, safe_code=safe_code)
+        _chart_section(kind, metadata=metadata, safe_code=safe_code,
+                       local_disclosure=any("disclosed_duration" not in point for point in disclosed_payload["points"]))
         for kind in chart_kinds
     )
     body = (
@@ -767,6 +773,8 @@ def parser() -> argparse.ArgumentParser:
         source.add_argument("--fund-code", type=normalized_fund_code)
         source.add_argument("--input", type=Path, help="Complete saved history; no network access")
         chart.add_argument("--disclosed-input", type=Path)
+        chart.add_argument("--input-workbook", type=Path)
+        chart.add_argument("--model-only", action="store_true")
         chart.add_argument("--start", type=iso_date)
         chart.add_argument("--end", type=iso_date)
         chart.add_argument("--output", type=Path)
@@ -941,6 +949,8 @@ def main() -> int:
                     args.fund_code,
                     start=start,
                     end=end,
+                    market_workbook=args.input_workbook,
+                    model_only=args.model_only,
                 )
             html = {
                 "duration": lambda: render_duration_chart(payload, disclosed_payload),

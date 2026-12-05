@@ -31,8 +31,9 @@ python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/query.py" \
 ## 返回
 
 全市场搜索返回具体份额的 `fund_code`、`fund_name` 和 `initial_fund_code`。搜索结果已有非空
-`initial_fund_code` 时直接使用，不再重复调用解析接口。目标模型的 `search-funds` 只返回最近
+`initial_fund_code` 时直接使用，不再重复调用解析接口。久期/Alpha 的 `search-funds` 返回最近
 模型日在近两年内的初始份额，并提供 `has_more` 与 `next_offset` 进行有界翻页。
+Brinson 搜索按已发布归因结果的覆盖范围筛选，不限制在近两年。
 
 ## 可视化
 

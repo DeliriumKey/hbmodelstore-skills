@@ -13,9 +13,15 @@ export const SECURITY_RANKING_PAGE_SIZE = 20;
 export const INDUSTRY_RANKING_COLUMNS = Object.freeze([
   ['行业', 'name'],
   ['平均组合权重', 'average_portfolio_weight'], ['平均基准权重', 'average_benchmark_weight'],
-  ['配置贡献', 'linked_allocation_contribution'], ['选择贡献', 'linked_selection_contribution'],
-  ['出现期数', 'observed_periods'],
+  ['行业基准收益贡献', 'linked_benchmark_contribution'], ['持仓收益贡献', 'linked_fitted_contribution'],
+  ['配置贡献', 'linked_allocation_contribution'], ['选股贡献', 'linked_selection_contribution'],
 ]);
+export function industryTotal(rows, name = '股票行业合计') {
+  return { name, row_kind: 'total', ...Object.fromEntries(INDUSTRY_RANKING_COLUMNS.slice(1).map(([, field]) => [field,
+    rows.length && rows.every(row => row[field] != null && Number.isFinite(Number(row[field])))
+      ? rows.reduce((sum, row) => sum + Number(row[field]), 0) : null,
+  ])) };
+}
 export function groupIndustryRankings(rows, market) {
   const groups = new Map();
   for (const row of rows) {

@@ -78,6 +78,9 @@ python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/query.py" \
 
 ### 可视化
 
+在线绘图需要披露值时，沿用[基金披露取数](../../../references/data-access.md#基金披露与持仓)。
+`visualize.py all/duration` 支持 `--input-workbook`；只展示模型估计时用 `--model-only`。
+
 推荐生成交互 HTML，在当前 Agent Harness 的侧边栏打开，联动查看久期与风险暴露。
 不支持侧边预览时提供 HTML 文件或链接；不默认生成 PNG 截图。
 
@@ -87,7 +90,7 @@ python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/visualize.py" \
 ```
 
 `duration`、`term-exposure`、`spread-exposure` 可分别生成单图；`all` 生成三图并共享时间范围
-控制条。`--input` 接收完整 MCP 响应、API JSON 或单基 CLI 导出，离线绘制已保存区间；
+控制条。`--input` 接收完整 API 响应、API JSON 或单基 CLI 导出，离线绘制已保存区间；
 `--disclosed-input` 可省略。三图的 history 需包含修正久期、全部 beta/gamma 和 `sample_type`。
 没有快照时仍可用 `--fund-code` 配合 `--start`、`--end` 一步查询绘图。HTML 只提供运行外壳，图形
 配置与网页预览共同使用 `assets/chart-renderer.mjs`。

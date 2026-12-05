@@ -72,7 +72,7 @@ python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/visualize.py" \
 
 HTML 提供网页预览同口径的五档权重（100%/0%、75%/25%、50%/50%、25%/75%、0%/100%）、数值列排序和分页表，核心评分与格式化逻辑复用
 `assets/alpha-cross-section-renderer.mjs`。
-`--input` 接收完整 MCP、API 或 CLI 导出；省略时保留按 `--date` 在线查询的便捷入口。
+`--input` 接收完整 API 或 CLI 导出；省略时保留按 `--date` 在线查询的便捷入口。
 
 不传 `sample-type` 或 `duration-bucket` 是合法的完整截面查询。
 空 `rows` 表示当前日期或筛选条件没有已发布结果，不表示 Alpha 为零。

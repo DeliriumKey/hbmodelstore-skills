@@ -1,7 +1,7 @@
 # 含权基金时序多因子模型
 
 模型标识 `equity-fund-timeseries-factor`，读取 252 日显式回归的已计算结果；与纯债基金的
-240 日 Alpha 分开。概况与实际覆盖使用 `get_equity_factor_info`，工具参数以 MCP schema 为准。
+240 日 Alpha 分开。概况与实际覆盖使用 `GET /models/equity-fund-timeseries-factor/info`，参数以 HTTP API 定义为准。
 
 ## 面板组件与绘图单元
 

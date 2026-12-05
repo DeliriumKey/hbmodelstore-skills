@@ -21,8 +21,8 @@
 
 用户指定基金时沿用这些对象；需要找相似基金时，先读取
 [同类风格与相似基金比较](peer-comparison.md)，从响应中取得精确代码。
-分别读取目标及所选基金的完整历史，统一查询截止日。使用 `get_equity_factor_history` 完成分页，
-或使用[查询辅助](query.md)的 `history` 命令自动保存完整历史；已保存的响应直接复用。
+分别读取目标及所选基金的完整历史，统一查询截止日。使用 `GET /models/equity-fund-timeseries-factor/history` 完成分页，
+或使用[查询辅助](query.md)的 `history --model-only` 命令自动保存完整历史；已保存的响应直接复用。
 
 ```bash
 python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/visualize_comparison.py" \

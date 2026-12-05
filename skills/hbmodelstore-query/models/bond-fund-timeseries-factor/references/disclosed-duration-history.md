@@ -13,6 +13,10 @@
 
 只接受一只初始基金代码。`--start`、`--end` 是报告期闭区间，均可省略。
 
+披露值由[统一取数入口](../../../references/data-access.md#基金披露与持仓)补齐。
+Windows 自动调用 Wind Excel；其他环境用 `--input-workbook` 指定已保存的基金披露表。
+`--model-only` 保留报告期和模型结果，不读取 Excel。
+
 ```bash
 python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/query.py" \
   disclosed-history --fund-code 000005.OF --start 2021-06-30 --end 2025-12-31

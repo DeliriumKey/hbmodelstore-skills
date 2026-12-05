@@ -47,8 +47,9 @@ python3 "$SKILL_DIR/models/convertible-bond-qmc/scripts/visualize.py" \
 重点券用 `highlight` 在同一数据系列内变色，代码留在悬停提示中。个券数量增加时横轴名称正向竖排、不倾斜，
 保持横版画布；行业汇总仍沿用现有横向条形图，个券历史仍用折线。
 
-需个券历史时，用 `get_convertible_qmc_history` 查询截至截面日的最近一年，逐券保存完整响应；
-以 `--history bond-history.json` 追加，可重复；`--dates dates.json` 接收 `get_convertible_qmc_dates` 的完整日期响应。
+需个券历史时，用根目录 `scripts/query.py /models/convertible-bond-qmc/history` 查询截至截面日的最近一年，逐券保存完整响应。
+历史市场价由相同入口从 Wind Excel 的 WSD 或 `--market-workbook` 补齐，操作见[统一取数](../../../references/data-access.md)；
+以 `--history bond-history.json` 追加，可重复；`--dates dates.json` 接收 `GET /models/convertible-bond-qmc/dates` 的完整日期响应。
 历史图可切换市场价与理论价、理论溢价率；未附历史时只展示已有详情，缺失模型日留空。
 离线页使用输入分类版本，切换版本需重新导出，不在旧数据上改标签。
 结果解读另读[行业与个券分析](../analysis/valuation-review.md)。

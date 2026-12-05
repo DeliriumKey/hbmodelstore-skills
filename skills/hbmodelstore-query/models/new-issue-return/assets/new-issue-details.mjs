@@ -19,7 +19,7 @@ export function issuanceDetailsView(data, { month, capital, page = 0, column = 0
   const period = monthRange(month) ?? (records.length
     ? { start: records.at(-1).listing_date, end: records[0].listing_date } : null);
   const heatValues = row => ({
-    3: Number(row.first_day_return_pct), 4: Number(row.allocation_rate), 7: Number(row.return_pct),
+    3: Number(row.first_day_return_pct), 4: row.allocation_rate == null ? NaN : Number(row.allocation_rate), 7: Number(row.return_pct),
   });
   /** @type {Record<number, [number, number]>} */
   const heatRanges = {};
@@ -29,8 +29,8 @@ export function issuanceDetailsView(data, { month, capital, page = 0, column = 0
   }
   const amountLabel = data.market === 'reits' ? '认购金额' : '申购金额';
   const rows = ordered.slice(currentPage * DETAILS_PAGE_SIZE, (currentPage + 1) * DETAILS_PAGE_SIZE).map(row => {
-    const amount = Number(row.subscription_units) * Number(row.issue_price);
-    const maximum = Number(row.subscription_cap) * Number(row.issue_price);
+    const amount = row.subscription_amount == null ? Number(row.subscription_units) * Number(row.issue_price) : Number(row.subscription_amount);
+    const maximum = row.maximum_subscription_amount == null ? Number(row.subscription_cap) * Number(row.issue_price) : Number(row.maximum_subscription_amount);
     const usage = Math.min(100, Math.max(0, amount / maximum * 100));
     /** @type {Record<number, string>} */
     const heatColors = {};
@@ -43,7 +43,8 @@ export function issuanceDetailsView(data, { month, capital, page = 0, column = 0
     }
     return { issue_id: row.issue_id, date: row.listing_date.replaceAll('-', '/'), name: row.name, code: row.code,
       firstDayReturn: `${detailsFormat(row.first_day_return_pct, 2)}%`,
-      allocationRate: `${detailsFormat(Number(row.allocation_rate) * 100, 4)}%`,
+      allocationRate: row.allocation_rate == null ? '—' : `${detailsFormat(Number(row.allocation_rate) * 100, 4)}%`,
+      allocationRateRequiresLocal: row.local_inputs_required?.includes('allocation_rate') ?? false,
       subscriptionAmount: detailsFormat(amount / 1e4, 2), contribution: `${detailsFormat(row.return_pct, 5)}%`,
       heatColors, quota: { usage, filled: isFullySubscribed(row), text: `${detailsFormat(usage, 2)}%`,
         title: `${amountLabel} ÷ 最大可${data.market === 'reits' ? '认购' : '申购'}金额：${detailsFormat(amount / 1e4, 2)} ÷ ${detailsFormat(maximum / 1e4, 2)} 万元` } };

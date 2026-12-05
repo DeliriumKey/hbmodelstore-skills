@@ -1,6 +1,6 @@
 # 分析表格
 
-`review.py` 读取完整 MCP 导出、API JSON 或 `query.py` 的单基／多基结果，直接输出 Markdown，
+`review.py` 读取完整 API 导出、API JSON 或 `query.py` 的单基／多基结果，直接输出 Markdown，
 不重新取数、不要求另存统计 JSON。未指定日期时取每只基金的最新有效日；比较同日时显式指定日期。
 
 ```bash

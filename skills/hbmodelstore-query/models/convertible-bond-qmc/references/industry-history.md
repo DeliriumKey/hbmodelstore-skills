@@ -29,10 +29,10 @@
 默认申万2021、全部券；用户给出的行业作为筛选，不指定行业时查询全部。
 展示市场价减理论价中位数的历史折线，并保留全市场对照；不添加行业筛选或指标切换控件。
 
-先用 `get_convertible_qmc_industry_dates` 取得最早、最新模型日，再传为
-`get_convertible_qmc_industry_history` 的 `start`、`end`；`industries` 为逗号分隔的名称或代码。
+先用 `GET /models/convertible-bond-qmc/industry-dates` 取得最早、最新模型日，再传为
+`GET /models/convertible-bond-qmc/industry-history` 的 `start`、`end`；`industries` 为逗号分隔的名称或代码。
 接口直接读取预计算汇总，一次返回全部可用历史，
-无需逐日读取个券截面重算。完整 MCP 结果保存为 JSON 后直接绘图；没有文件导出能力时使用包内取数脚本：
+无需逐日读取个券截面重算。完整 API 结果保存为 JSON 后直接绘图；没有文件导出能力时使用包内取数脚本：
 
 ```bash
 python3 "$SKILL_DIR/models/convertible-bond-qmc/scripts/query_industry.py" \

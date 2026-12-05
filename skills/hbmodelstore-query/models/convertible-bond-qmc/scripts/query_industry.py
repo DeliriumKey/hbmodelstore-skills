@@ -1,20 +1,16 @@
 """Export precomputed industry history through the configured read-only API."""
 import argparse
 import json
-import os
 import sys
 from datetime import date
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from public_data import fetch_json
-
-DEFAULT_ORIGIN = "https://api.delirium.com.cn"
-
+from public_data import fetch_json, service_origin
 
 def query(*, origin=None, start=None, end=None, industries=None, standard="SW2021"):
-    origin = (origin or os.environ.get("HBMODELSTORE_API_ORIGIN") or DEFAULT_ORIGIN).rstrip("/")
+    origin = (origin or service_origin()).rstrip("/")
     parsed = urlsplit(origin)
     if (parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username
             or parsed.password or parsed.path or parsed.query or parsed.fragment):

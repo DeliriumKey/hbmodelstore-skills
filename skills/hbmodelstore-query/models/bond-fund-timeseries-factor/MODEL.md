@@ -1,6 +1,6 @@
 # 纯债基金时序多因子模型
 
-`model_key`：`bond-fund-timeseries-factor`。工具参数以 MCP schema 为准。
+`model_key`：`bond-fund-timeseries-factor`。参数以 HTTP API 定义为准。
 
 ## 面板组件
 

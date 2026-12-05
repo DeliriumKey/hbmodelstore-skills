@@ -2,7 +2,7 @@
 """Reproducible half-year Brinson analysis. Derived results never write to the API.
 
 Online: --fund-code CODE [--start DATE --end DATE] --output analysis.json
-MCP export: --history-json history.json --details-json periods.json --navs-json navs.json
+Offline exports: --history-json history.json --details-json periods.json
 Offline: --input raw.json [--start DATE --end DATE] --output analysis.json
 """
 
@@ -30,12 +30,8 @@ EFFECTS = {
     "convertible_bond_industry_allocation_effect": "转债正股行业配置",
     "convertible_bond_stock_selection_contribution": "转债正股选择",
     "convertible_bond_other_excess_effect": "转债其他超额",
+    "index_residual_effect": "指数补差",
     "residual_effect": "残差（含基准桥接）",
-}
-NAV_FIELDS = {
-    "fund_nav_index": "fund_return",
-    "fitted_nav_index": "fitted_portfolio_return",
-    "benchmark_nav_index": "benchmark_return",
 }
 DOC_URL = (
     "https://api.delirium.com.cn/llms.mdx/docs/models/"
@@ -132,7 +128,8 @@ def validate_period(row):
     fit = number(row.get("fitted_portfolio_return"), "fitted_portfolio_return")
     if min(rf, rb, fit) <= -1:
         raise ValueError("returns must be greater than -100% for logarithmic linking")
-    effects = {key: number(row.get(key), key) for key in EFFECTS}
+    effects = {key: number(row.get(key, 0) if key == "index_residual_effect"
+                           else row.get(key), key) for key in EFFECTS}
     close(rf - rb, number(row.get("active_return")), "arithmetic active return")
     close(math.fsum(effects.values()), rf - rb, "single-period attribution closure")
     close(rf - fit, number(row.get("fit_residual")), "fit residual")
@@ -204,64 +201,35 @@ def link_periods(rows):
     }
 
 
-def validate_nav(payload, row):
-    if not payload:
-        raise ValueError("daily NAV payload unavailable; not fetched or no published data")
-    if payload.get("fund_code") != row["fund_code"]:
-        raise ValueError("NAV fund_code mismatch")
-    points = payload.get("points")
-    if not isinstance(points, list) or len(points) < 2:
-        raise ValueError("daily NAV missing or too short")
-    if payload.get("period_end", row["period_end"]) != row["period_end"]:
-        raise ValueError("NAV period_end mismatch")
-    previous = None
-    for point in points:
-        day = date.fromisoformat(point["trade_date"])
-        if previous and day <= previous:
-            raise ValueError("NAV dates must be strictly increasing")
-        previous = day
-        for key in NAV_FIELDS:
-            if number(point.get(key), key) <= 0:
-                raise ValueError("NAV index must be positive")
-    # The API uses the last actual trading day at/before each report boundary.
-    for point, boundary in ((points[0], row["period_start"]), (points[-1], row["period_end"])):
-        lag = (date.fromisoformat(boundary) - date.fromisoformat(point["trade_date"])).days
-        if not 0 <= lag <= 10:
-            raise ValueError("NAV boundary does not match the published half-year")
-    for key, return_key in NAV_FIELDS.items():
-        close(number(points[0][key]), 1, f"{key} initial normalization")
-        close(number(points[-1][key]) - 1, number(row[return_key]), f"{key} terminal return")
-    return points
+INDUSTRY_TOTAL_FIELDS = (
+    "average_portfolio_weight",
+    "average_benchmark_weight",
+    "linked_benchmark_contribution",
+    "linked_fitted_contribution",
+    "linked_allocation_contribution",
+    "linked_selection_contribution",
+)
 
 
-def stitch_nav(rows, nav):
-    """Return separate paths if a daily payload is unavailable; never bridge a gap."""
-    paths, issues = [], []
-    current = None
+def industry_totals(rows):
+    groups = {}
     for row in rows:
-        end = row["period_end"]
-        try:
-            points = validate_nav(nav.get(end, {}), row)
-        except (ValueError, KeyError, TypeError) as exc:
-            issues.append({"period_end": end, "detail": str(exc)})
-            current = None
-            continue
-        if current and current["points"][-1]["trade_date"] != points[0]["trade_date"]:
-            issues.append({"period_end": end, "detail": "adjacent NAV boundary dates differ"})
-            current = None
-        if current is None:
-            current = {"period_start": row["period_start"], "period_end": end, "points": []}
-            paths.append(current)
-        scales = {key: current["points"][-1][key] if current["points"] else 1 for key in NAV_FIELDS}
-        for point in points[1:] if current["points"] else points:
-            current["points"].append(
-                {
-                    "trade_date": point["trade_date"],
-                    **{key: number(point[key]) * scales[key] for key in NAV_FIELDS},
-                }
-            )
-        current["period_end"] = end
-    return paths, issues
+        groups.setdefault((row["market_code"], row["industry_standard"]), []).append(row)
+    return [
+        {
+            "market_code": market,
+            "industry_standard": standard,
+            "name": "股票行业合计",
+            "row_kind": "total",
+            **{
+                field: math.fsum(number(r[field]) for r in entries)
+                if all(r.get(field) is not None for r in entries)
+                else None
+                for field in INDUSTRY_TOTAL_FIELDS
+            },
+        }
+        for (market, standard), entries in groups.items()
+    ]
 
 
 def aggregate_level(rows, details, factors, level):
@@ -281,6 +249,7 @@ def aggregate_level(rows, details, factors, level):
         "excess_selection_contribution" if level == "securities" else "active_contribution"
     )
     result, latest_securities, observed = {}, {}, {}
+    fitted_wealth, benchmark_wealth = 1.0, 1.0
 
     def add_optional(item, field, value, scale=1):
         try:
@@ -291,6 +260,21 @@ def aggregate_level(rows, details, factors, level):
         item[field] = None if previous is None or n is None else previous + n * scale
 
     try:
+        signatures = {
+            tuple(
+                (details.get(row["period_end"], {}).get("classification") or {}).get(k, default)
+                for k, default in (
+                    ("industry_level", 1),
+                    ("merge_to_2021", False),
+                    ("merge_hk", False),
+                    ("mapping_version", None),
+                )
+            )
+            for row in rows
+            if details.get(row["period_end"])
+        }
+        if len(signatures) > 1:
+            raise ValueError("industry classification options differ across periods")
         for row in rows:
             if row["period_end"] not in details:
                 raise ValueError(f"{row['period_end']}: period detail payload unavailable")
@@ -300,7 +284,9 @@ def aggregate_level(rows, details, factors, level):
                 if detail_period.get(key) != row[key]:
                     raise ValueError(f"period detail {key} differs from history")
             for key in ("fund_return", "benchmark_return", *EFFECTS):
-                close(number(detail_period.get(key)), number(row[key]), "detail/history snapshot")
+                default = 0 if key == "index_residual_effect" else None
+                close(number(detail_period.get(key, default)), number(row.get(key, default)),
+                      "detail/history snapshot")
             entries = payload[level]
             total = 0
             for entry in entries:
@@ -332,6 +318,11 @@ def aggregate_level(rows, details, factors, level):
                     key,
                     {
                         **dict(zip(key_fields, key, strict=True)),
+                        **(
+                            {"weight_basis": entry.get("weight_basis", "market")}
+                            if level == "industries"
+                            else {}
+                        ),
                         "name": entry.get("security_name")
                         or entry.get("industry_name")
                         or entry.get("market_code"),
@@ -351,6 +342,7 @@ def aggregate_level(rows, details, factors, level):
                 item["linked_contribution"] += value * factors[row["period_end"]]
                 observed.setdefault(key, set()).add(row["period_end"])
                 item["observed_periods"] = len(observed[key])
+                item["total_periods"] = len(rows)
                 if level == "markets":
                     for target, source in (
                         ("average_portfolio_weight", "portfolio_weight"),
@@ -390,8 +382,38 @@ def aggregate_level(rows, details, factors, level):
                         ("linked_selection_contribution", "selection_effect"),
                     ):
                         add_optional(item, target, entry.get(source), factors[row["period_end"]])
+                    # Absolute returns link by beginning wealth, independently of Cariño.
+                    add_optional(
+                        item,
+                        "linked_fitted_contribution",
+                        entry.get("actual_return_contribution"),
+                        fitted_wealth,
+                    )
+                    benchmark = None
+                    try:
+                        market_weight = (
+                            1.0
+                            if entry.get("weight_basis") == "nav"
+                            else number(
+                                next(
+                                    m
+                                    for m in payload["markets"]
+                                    if m["market_code"] == entry["market_code"]
+                                ).get("benchmark_weight")
+                            )
+                        )
+                        benchmark = (
+                            market_weight
+                            * number(entry.get("benchmark_market_weight"))
+                            * number(entry.get("benchmark_industry_return"))
+                        )
+                    except (KeyError, StopIteration, TypeError, ValueError):
+                        pass  # Incomplete legacy inputs remain missing, never zero.
+                    add_optional(item, "linked_benchmark_contribution", benchmark, benchmark_wealth)
                 if level == "securities":
                     # Disclosure weights are not contributions: no Cariño factor.
+                    if "portfolio_nav_weight" not in entry:
+                        item["holding_local"] = True
                     try:
                         weight = number(entry.get("portfolio_nav_weight"))
                     except (ValueError, TypeError):
@@ -407,6 +429,10 @@ def aggregate_level(rows, details, factors, level):
                         if item["cumulative_holding_weight"] is None
                         else item["cumulative_holding_weight"] / len(rows)
                     )
+                    item["average_holding_period_weight"] = (
+                        None if item["cumulative_holding_weight"] is None
+                        else item["cumulative_holding_weight"] / item["observed_periods"]
+                    )
             target = {
                 "markets": number(row["active_return"]) - number(row["residual_effect"]),
                 "industries": number(row["industry_allocation_effect"])
@@ -415,6 +441,11 @@ def aggregate_level(rows, details, factors, level):
                 "convertible_bonds": number(row["convertible_bond_selection_effect"]),
             }[level]
             close(total, target, f"{level} detail/parent contribution")
+            if level == "industries":
+                fitted_wealth *= 1 + number(row["fitted_portfolio_return"])
+                benchmark_wealth *= (
+                    1 + number(row["benchmark_return"]) + number(row["benchmark_bridge"])
+                )
             if level == "markets":
                 close(
                     math.fsum(number(e["allocation_effect"]) for e in entries),
@@ -434,6 +465,7 @@ def aggregate_level(rows, details, factors, level):
             "status": "complete",
             "value_field": value_field,
             "rows": sorted(result.values(), key=lambda r: -r["linked_contribution"]),
+            **({"totals": industry_totals(list(result.values()))} if level == "industries" else {}),
         }
     except (KeyError, ValueError, TypeError) as exc:
         return {"status": "unavailable", "value_field": value_field, "rows": [], "detail": str(exc)}
@@ -445,7 +477,7 @@ def build_analysis(bundle, start=None, end=None):
     code = normalize_code(bundle["fund_code"])
     start = start or bundle.get("requested", {}).get("start")
     end = end or bundle.get("requested", {}).get("end")
-    history = bundle["history"]["rows"]
+    history = [{"index_residual_effect": 0, **row} for row in bundle["history"]["rows"]]
     selected, expected, partial, left, right = select_periods(history, code, start, end)
     rejected, valid = [], []
     for row in selected:
@@ -468,7 +500,6 @@ def build_analysis(bundle, start=None, end=None):
     segments = []
     for rows in groups:
         linked = link_periods(rows)
-        paths, issues = stitch_nav(rows, bundle.get("nav", {}))
         levels = {
             level: aggregate_level(rows, bundle.get("details", {}), linked["link_factors"], level)
             for level in ("markets", "industries", "securities", "convertible_bonds")
@@ -481,8 +512,6 @@ def build_analysis(bundle, start=None, end=None):
                 "method_id": rows[0]["method_id"],
                 "model_versions": sorted({r["model_version"] for r in rows}),
                 **linked,
-                "nav_paths": paths,
-                "nav_issues": issues,
                 "drilldown": levels,
                 "best_period": max(rows, key=lambda r: number(r["active_return"]))["period_end"],
                 "worst_period": min(rows, key=lambda r: number(r["active_return"]))["period_end"],
@@ -496,7 +525,7 @@ def build_analysis(bundle, start=None, end=None):
         warnings.append("请求边缘包含不足一个半年期的日期，未按天数分摊归因；结果仅含完整半年期。")
     if missing:
         warnings.append(
-            "历史接口存在缺期：分段汇总，不跨缺口连接净值或归因。缺期原因无法由公开接口确定。"
+            "历史接口存在缺期：分段汇总，不跨缺口累计归因。缺期原因无法由公开接口确定。"
         )
     if len({r["method_id"] for r in valid}) > 1:
         warnings.append("方法标识不同的期分别汇总，尚未确认可比性；同方法的修复版本不拆段。")
@@ -507,11 +536,11 @@ def build_analysis(bundle, start=None, end=None):
             "部分返回期缺少当前字段或未通过一致性检查，已列入 rejected_periods，未当作零。"
         )
     incomplete_detail = any(
-        s["nav_issues"] or any(d["status"] != "complete" for d in s["drilldown"].values())
+        any(d["status"] != "complete" for d in s["drilldown"].values())
         for s in segments
     )
     if incomplete_detail:
-        warnings.append("部分净值或下钻明细不完整；可用的单期/跨期总归因仍保留，详见对应诊断。")
+        warnings.append("部分下钻明细不完整；可用的单期和跨期总归因仍保留。")
     complete = bool(valid) and not (missing or rejected or partial or incomplete_detail)
     return {
         "schema": SCHEMA,
@@ -578,11 +607,10 @@ def imported_period_end(value):
     return value
 
 
-def import_mcp(history, details, navs, start=None, end=None):
-    """Normalize three exports without fetching or changing attribution calculations."""
+def import_mcp(history, details, *, start=None, end=None):
+    """Validate history and half-year detail exports without fetching."""
     history = mcp_payload(history, "history")
     details = mcp_payload(details, "details")
-    navs = mcp_payload(navs, "navs")
     code = details.get("fund_code")
     if not isinstance(code, str):
         raise ValueError("details: missing fund_code")
@@ -605,81 +633,77 @@ def import_mcp(history, details, navs, start=None, end=None):
         "errors": [],
         "missing_periods": {},
     }
-    for target, payload in (("details", details), ("nav", navs)):
-        batch_code = payload.get("fund_code")
-        if not isinstance(batch_code, str) or normalize_code(batch_code) != code:
-            raise ValueError(f"{target}: fund_code mismatch")
-        periods, missing = payload.get("periods"), payload.get("missing_periods")
-        if not isinstance(periods, list) or not isinstance(missing, list):
-            raise ValueError(f"{target}: expected periods and missing_periods lists")
-        if len(periods) + len(missing) > 40:
-            raise ValueError(f"{target}: batch exceeds the 40-half-year bound")
-        missing = [imported_period_end(value) for value in missing]
-        if len(missing) != len(set(missing)):
-            raise ValueError(f"{target}: duplicate missing_periods")
-        indexed = {}
-        for item in periods:
-            if not isinstance(item, dict):
-                raise ValueError(f"{target}: expected period objects")
-            identity = item.get("period") if target == "details" else item
-            if not isinstance(identity, dict) or identity.get("fund_code") != code:
-                raise ValueError(f"{target}: period fund_code mismatch")
-            end_date = imported_period_end(identity.get("period_end"))
-            if end_date in indexed or end_date in missing:
-                raise ValueError(f"{target}: duplicate or both returned and missing period")
-            if end_date not in history_ends:
-                raise ValueError(f"{target}: {end_date} is absent from history")
-            fields = (
-                ("markets", "industries", "securities", "convertible_bonds")
-                if target == "details"
-                else ("points",)
-            )
-            for field in fields:
-                entries = item.get(field)
-                if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
-                    raise ValueError(f"{target}: {end_date} requires a complete {field} list")
-            indexed[end_date] = item
-        omitted = expected - indexed.keys() - set(missing)
-        if omitted:
-            raise ValueError(
-                f"{target}: export does not account for requested periods: "
-                + ", ".join(sorted(omitted))
-            )
-        bundle[target] = indexed
-        bundle["missing_periods"][target] = missing
-        bundle["errors"].extend(
-            {"endpoint": target, "period_end": value, "detail": "API reported missing_periods"}
-            for value in missing
+    batch_code = details.get("fund_code")
+    if not isinstance(batch_code, str) or normalize_code(batch_code) != code:
+        raise ValueError("details: fund_code mismatch")
+    periods, missing = details.get("periods"), details.get("missing_periods")
+    if not isinstance(periods, list) or not isinstance(missing, list):
+        raise ValueError("details: expected periods and missing_periods lists")
+    if len(periods) + len(missing) > 40:
+        raise ValueError("details: batch exceeds the 40-half-year bound")
+    missing = [imported_period_end(value) for value in missing]
+    if len(missing) != len(set(missing)):
+        raise ValueError("details: duplicate missing_periods")
+    indexed = {}
+    for item in periods:
+        if not isinstance(item, dict):
+            raise ValueError("details: expected period objects")
+        identity = item.get("period")
+        if not isinstance(identity, dict) or identity.get("fund_code") != code:
+            raise ValueError("details: period fund_code mismatch")
+        end_date = imported_period_end(identity.get("period_end"))
+        if end_date in indexed or end_date in missing:
+            raise ValueError("details: duplicate or both returned and missing period")
+        if end_date not in history_ends:
+            raise ValueError(f"details: {end_date} is absent from history")
+        fields = ("markets", "industries", "securities", "convertible_bonds")
+        for field in fields:
+            entries = item.get(field)
+            if not isinstance(entries, list) or any(not isinstance(e, dict) for e in entries):
+                raise ValueError(f"details: {end_date} requires a complete {field} list")
+        indexed[end_date] = item
+    omitted = expected - indexed.keys() - set(missing)
+    if omitted:
+        raise ValueError(
+            "details: export does not account for requested periods: "
+            + ", ".join(sorted(omitted))
         )
+    bundle["details"] = indexed
+    bundle["missing_periods"]["details"] = missing
+    bundle["errors"].extend(
+        {"endpoint": "details", "period_end": value, "detail": "API reported missing_periods"}
+        for value in missing
+    )
     return bundle
 
 
-def collect(code, start=None, end=None):
+def collect(code, start=None, end=None, **classification):
     code = normalize_code(code)
-    history = fetch("history", code)
+    history = fetch("history", code, **classification)
     rows, _, _, _, _ = select_periods(history["rows"], code, start, end)
     ends = [row["period_end"] for row in rows]
-    exports = []
-    for endpoint in ("periods", "nav-comparisons"):
-        if ends:
-            print(f"Brinson {endpoint}: {len(ends)} half-years", file=sys.stderr)
-            exports.append(fetch(endpoint, code, period_ends=ends))
-        else:
-            exports.append({"fund_code": code, "periods": [], "missing_periods": []})
-    # Both online and MCP paths validate complete batches before the same offline analysis.
-    bundle = import_mcp(history, *exports, start=start, end=end)
+    if ends:
+        details = fetch("periods", code, period_ends=ends, **classification)
+    else:
+        details = {"fund_code": code, "periods": [], "missing_periods": []}
+    bundle = import_mcp(history, details, start=start, end=end)
     bundle["fetched_at"] = bundle.pop("imported_at")
     return bundle
 
 
 def parser():
-    result = argparse.ArgumentParser(description=__doc__)
+    description = "Link complete Brinson attribution periods offline or from the API."
+    result = argparse.ArgumentParser(description=description)
     source = result.add_mutually_exclusive_group(required=True)
     source.add_argument("--fund-code", type=normalize_code, help="resolved initial share code")
     source.add_argument("--input", type=Path, help="offline raw bundle; makes no network requests")
     source.add_argument("--history-json", type=Path, help="complete get_brinson_history export")
     result.add_argument("--details-json", type=Path, help="complete get_brinson_periods export")
-    result.add_argument("--navs-json", type=Path, help="complete get_brinson_navs export")
+    result.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
+    result.add_argument("--merge-to-2021", action="store_true")
+    result.add_argument("--merge-hk", action="store_true")
+    result.add_argument("--input-workbook", type=Path)
+    result.add_argument("--model-only", action="store_true")
     result.add_argument("--start", type=date.fromisoformat)
     result.add_argument("--end", type=date.fromisoformat)
     result.add_argument(
@@ -691,11 +715,17 @@ def parser():
 def main():
     cli = parser()
     args = cli.parse_args()
+    if (args.input or args.history_json) and (
+        args.industry_level != 1 or args.merge_to_2021 or args.merge_hk
+    ):
+        cli.error(
+            "Offline input already has a classification; retrieve a new snapshot to change it"
+        )
     if args.history_json:
-        if not args.details_json or not args.navs_json:
-            cli.error("--history-json requires --details-json and --navs-json")
-    elif args.details_json or args.navs_json:
-        cli.error("--details-json and --navs-json require --history-json")
+        if not args.details_json:
+            cli.error("--history-json requires --details-json")
+    elif args.details_json:
+        cli.error("--details-json requires --history-json")
     start, end = (
         args.start.isoformat() if args.start else None,
         args.end.isoformat() if args.end else None,
@@ -704,8 +734,8 @@ def main():
         if args.history_json:
             bundle = import_mcp(
                 *(
-                    json.loads(path.read_text())
-                    for path in (args.history_json, args.details_json, args.navs_json)
+                    json.loads(path.read_text()) if path else None
+                    for path in (args.history_json, args.details_json)
                 ),
                 start=start,
                 end=end,
@@ -713,13 +743,22 @@ def main():
         elif args.input:
             bundle = json.loads(args.input.read_text())
         else:
-            bundle = collect(args.fund_code, start, end)
+            bundle = collect(
+                args.fund_code,
+                start,
+                end,
+                industry_level=args.industry_level,
+                market_workbook=args.input_workbook,
+                model_only=args.model_only,
+                merge_to_2021=args.merge_to_2021,
+                merge_hk=args.merge_hk,
+            )
         analysis = build_analysis(bundle, start, end)
         output = args.output or Path(tempfile.mkdtemp(prefix="brinson-")) / "analysis.json"
         raw_path = output.with_suffix(".raw.json")
         inputs = {
             path.resolve()
-            for path in (args.input, args.history_json, args.details_json, args.navs_json)
+            for path in (args.input, args.history_json, args.details_json)
             if path
         }
         outputs = {output.resolve()} | ({raw_path.resolve()} if not args.input else set())

@@ -6,7 +6,7 @@ export function renderBrinsonSinglePeriod({ echarts, root, data, notes, helpers 
     formatContribution, formatPercent, holdingDisplayRow, holdingColumns,
     holdingIndustryOptions, filterHoldings, holdingColorLimits, sortHoldings,
     numeric, renderBrinsonChart, sortIndustries, weightCellBackground,
-    industryColorLimits, returnCellBackground,
+    industryColorLimits, returnCellBackground, localDataPlaceholder,
   } = helpers;
   const detail = data.detail;
   const period = detail.period;
@@ -79,18 +79,17 @@ export function renderBrinsonSinglePeriod({ echarts, root, data, notes, helpers 
   }
   result.append(source(notes.period));
 
-  const nav = section(`${name} · 净值对比`);
-  if (data.nav.points.length) { chart(nav, 'nav', data.nav.points); nav.append(source(notes.nav)); }
-  else nav.append(el('p', '该期未返回净值点。', 'muted'));
 
   const industry = section('股票行业贡献');
   const industryHeading = el('div', '', 'section-heading');
   industry.replaceChildren(industryHeading);
   industryHeading.append(el('h2', '股票行业贡献'));
   const marketSelect = el('select'); marketSelect.setAttribute('aria-label', '行业市场');
-  for (const [value, label] of [['A_SHARE', 'A股'], ['HK', '港股']]) { const option = el('option', label); option.value = value; marketSelect.append(option); }
+  const industryMarkets = [...new Set(detail.industries.map(row => row.market_code))];
+  industryMarkets.sort((a, b) => Number(b === 'A_HK') - Number(a === 'A_HK'));
+  for (const value of industryMarkets) { const option = el('option', { A_SHARE: 'A股', HK: '港股', A_HK: '合并行业' }[value] || value); option.value = value; marketSelect.append(option); }
   industryHeading.append(marketSelect); const industryContent = el('div', '', 'ranking-content'); industry.append(industryContent);
-  let industryMarket = 'A_SHARE'; let industrySort = { column: 1, descending: true };
+  let industryMarket = industryMarkets[0] || 'A_SHARE'; let industrySort = { column: 1, descending: true };
   const industryFields = ['industry_name', 'portfolio_market_weight', 'benchmark_market_weight', 'portfolio_industry_return', 'benchmark_industry_return', 'allocation_effect', 'selection_effect'];
   const drawIndustries = () => {
     const rows = sortIndustries(detail.industries.filter(row => row.market_code === industryMarket), industryFields[industrySort.column], industrySort.descending);
@@ -100,7 +99,7 @@ export function renderBrinsonSinglePeriod({ echarts, root, data, notes, helpers 
       rows: rows.map(row => [String(row.industry_name ?? '—'), formatPercent(row.portfolio_market_weight), formatPercent(row.benchmark_market_weight), formatPercent(row.portfolio_industry_return), formatPercent(row.benchmark_industry_return), amount(row.allocation_effect), amount(row.selection_effect)]),
       styles: (row, column) => ({ backgroundColor: [1, 2].includes(column) ? weightCellBackground(rows[row][industryFields[column]], limits.weight) : [3, 4].includes(column) ? returnCellBackground(rows[row][industryFields[column]], limits.returnMagnitude) : undefined }),
     }));
-    industryContent.append(el('p', '组合权重为该行业占基金所选A股或港股组合的比例，基准权重为该行业占对应市场基准的比例，均非占基金净值。', 'note'));
+    industryContent.append(el('p', detail.classification?.weight_basis === 'nav' ? '权重按基金净值口径展示；配置与选择贡献先分市场计算，再按行业汇总。' : '组合权重为该行业占基金所选A股或港股组合的比例，基准权重为该行业占对应市场基准的比例，均非占基金净值。', 'note'));
     const standard = rows[0]?.industry_standard; industryContent.append(source(`${notes.period}${standard ? `；行业体系：${standard}` : ''}`));
   };
   marketSelect.addEventListener('change', () => { industryMarket = marketSelect.value; industrySort = { column: 1, descending: true }; drawIndustries(); }); drawIndustries();
@@ -128,7 +127,7 @@ export function renderBrinsonSinglePeriod({ echarts, root, data, notes, helpers 
     pageButton('←', page - 1); for (let i = 1; i <= pageCount; i += 1) pageButton(String(i), i, i === page); pageButton('→', page + 1);
     holdingContent.replaceChildren(table({ headers: columns.map(([label]) => label), textColumns: convertible ? [0, 1, 2, 3, columns.length - 1] : [0, 1, 2],
       sort: { column: holdingSort?.column ?? -1, descending: holdingSort?.descending ?? true, onChange(column) { holdingSort = { column, descending: holdingSort?.column === column ? !holdingSort.descending : true }; page = 1; drawHoldings(); } },
-      rows: rows.map(row => [String(row.security_code ?? '—'), String(row.security_name ?? '—'), ...(convertible ? [String(row.underlying_code ?? '—')] : []), String(row.industry_name ?? '—'), formatPercent(row.holding_nav_weight), formatPercent(row.attribution_nav_weight), formatPercent(row.security_return), ...(convertible ? [numeric(row.beta)?.toFixed(2) ?? '—', amount(row.actual_return_contribution), amount(row.industry_allocation_contribution), amount(row.stock_selection_contribution), amount(row.other_excess_contribution), row.terminal_proxy_applied ? '等值转股' : '—'] : [formatPercent(row.comparison_return), amount(row.actual_return_contribution), amount(row.excess_selection_contribution)])]),
+      rows: rows.map(row => [String(row.security_code ?? '—'), String(row.security_name ?? '—'), ...(convertible ? [String(row.underlying_code ?? '—')] : []), String(row.industry_name ?? '—'), row.holding_local ? localDataPlaceholder() : formatPercent(row.holding_nav_weight), formatPercent(row.attribution_nav_weight), row.return_local ? localDataPlaceholder() : formatPercent(row.security_return), ...(convertible ? [numeric(row.beta)?.toFixed(2) ?? '—', amount(row.actual_return_contribution), amount(row.industry_allocation_contribution), amount(row.stock_selection_contribution), amount(row.other_excess_contribution), row.terminal_proxy_applied ? '等值转股' : '—'] : [formatPercent(row.comparison_return), amount(row.actual_return_contribution), amount(row.excess_selection_contribution)])]),
       styles: (rowIndex, column) => { const field = columns[column][1]; const value = rows[rowIndex][field]; return { backgroundColor: ['holding_nav_weight', 'attribution_nav_weight'].includes(field) ? weightCellBackground(value, colors.weight) : ['security_return', 'comparison_return'].includes(field) ? returnCellBackground(value, colors.returnMagnitude) : undefined }; },
     }));
   };

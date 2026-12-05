@@ -132,6 +132,9 @@ function drawDetails(){
         meter.setAttribute('role','meter');meter.setAttribute('aria-label',row.name+'额度使用率');
         meter.setAttribute('aria-valuemin','0');meter.setAttribute('aria-valuemax','100');meter.setAttribute('aria-valuenow',String(row.quota.usage));meter.setAttribute('aria-valuetext',row.quota.text);
         fill.className='quota-fill'+(row.quota.filled?' filled':'');fill.style.width=row.quota.usage+'%';fill.setAttribute('aria-hidden','true');meter.append(fill);cell.append(meter);}
+      else if(column===4&&row.allocationRateRequiresLocal){const placeholder=document.createElement('span');
+        placeholder.setAttribute('role','img');placeholder.setAttribute('aria-label','由本地 Excel 提供');
+        placeholder.title='由本地 Excel 提供';placeholder.style.cssText='display:inline-block;width:48px;height:12px;border-radius:2px;background:var(--muted,#999);opacity:.35;filter:blur(3px);';cell.append(placeholder);}
       else cell.textContent=value;line.append(cell);});body.append(line);
   }
   document.getElementById('details-source').textContent=sourceText(view.period?.start,view.period?.end);

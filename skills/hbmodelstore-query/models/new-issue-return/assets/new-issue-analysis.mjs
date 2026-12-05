@@ -45,15 +45,25 @@ export function analyze(tables, { market, capitals, start, end, scope = 'sh', in
   const capField = market === 'bse' ? 'online_cap' : 'offline_cap', priceField = PRICE_FIELDS[price_basis];
   const valid = [], omitted = [];
   for (const row of selected) {
+    // External responses publish the same formula's monetary terms, not raw quotes.
+    const terms = row.scenario_inputs?.by_investor[market === 'hs' ? investor_class : 'default']?.[price_basis];
+    const derived = terms && !Object.hasOwn(row, 'issue_price');
     let reason = null, missing = [];
     if (market === 'hs' && [false, 0].includes(row.has_offline)) reason = 'no_offline';
     else if (!row.listing_date) reason = 'pending';
     else {
-      missing = ['issue_price', priceField, rateField, capField].filter(f => row[f] == null);
-      if (market === 'hs' && ![true, 1].includes(row.has_offline)) missing.push('has_offline');
+      missing = derived ? [...terms.missing] : ['issue_price', priceField, rateField, capField].filter(f => row[f] == null);
+      if (!derived && market === 'hs' && ![true, 1].includes(row.has_offline)) missing.push('has_offline');
       if (missing.length) reason = 'missing_data';
     }
     if (reason) { omitted.push({ issue_id: row.issue_id, code: row.code, reason, missing }); continue; }
+    if (derived) {
+      const maximum = number(row.scenario_inputs.maximum_subscription_amount);
+      const unitProfit = number(terms.profit_per_amount), change = number(terms.first_day_return_pct);
+      if (maximum <= 0) throw new Error(`${row.code} 的测算金额无效`);
+      valid.push({ row, maximum, unitProfit, change });
+      continue;
+    }
     const [issue, sell, rate, cap] = ['issue_price', priceField, rateField, capField].map(f => number(row[f]));
     if (issue <= 0 || sell <= 0 || cap <= 0 || rate < 0 || rate > 1) throw new Error(`${row.code} 的财务数值无效`);
     valid.push({ row, issue, sell, rate, cap });
@@ -61,17 +71,21 @@ export function analyze(tables, { market, capitals, start, end, scope = 'sh', in
   const scenarios = amounts.map(capital => {
     let total = 0;
     const history = [], details = [];
-    for (const { row, issue, sell, rate, cap } of valid) {
-      const requested = Math.min(capital * ratio / issue, cap), allocated = requested * rate;
-      const profit = allocated * (sell - issue);
+    for (const { row, issue, sell, rate, cap, maximum, unitProfit, change } of valid) {
+      const derived = maximum !== undefined;
+      const amount = derived ? Math.min(capital * ratio, maximum) : null;
+      const requested = derived ? null : Math.min(capital * ratio / issue, cap), allocated = derived ? null : requested * rate;
+      const profit = derived ? amount * unitProfit : allocated * (sell - issue);
       total += profit;
       const point = { date: row.listing_date, profit_yuan: total, return_pct: total / capital * 100 };
       if (history.at(-1)?.date === point.date) history[history.length - 1] = point;
       else history.push(point);
       details.push({ issue_id: row.issue_id, code: row.code, name: row.name, listing_date: row.listing_date,
-        issue_price: String(issue), sell_price: String(sell), first_day_return_pct: (sell - issue) / issue * 100,
+        ...(derived ? { first_day_return_pct: change, subscription_amount: String(amount),
+          maximum_subscription_amount: String(maximum), local_inputs_required: ['allocation_rate'] }
+          : { issue_price: String(issue), sell_price: String(sell), first_day_return_pct: (sell - issue) / issue * 100,
         subscription_cap: String(cap), allocation_rate: String(rate),
-        subscription_units: String(requested), allocated_units: String(allocated), profit_yuan: String(profit),
+        subscription_units: String(requested), allocated_units: String(allocated) }), profit_yuan: String(profit),
         return_pct: profit / capital * 100 });
     }
     return { capital_yuan: capital, profit_yuan: total, return_pct: total / capital * 100,

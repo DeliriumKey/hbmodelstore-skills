@@ -9,7 +9,7 @@
 权益替代与纯债增强用于选择比较对象。替代比例、仓位换算和组合优化属于独立的资产配置任务；
 用户问到配比时简要交代分工，当前回答集中在估值研究能够支持的判断。
 
-当前价格趋势直接查询`get_convertible_index_momentum`，使用与实验一致的931078.CSI
+当前价格趋势直接查询`GET /models/convertible-bond-premium/index-momentum`，使用与实验一致的931078.CSI
 20交易日动量；估值水平另查市场拟蒙特卡洛结果。读取两者实际日期，需同日比较时
 指定模型日。[指数动量查询](../../convertible-bond-premium/references/index-momentum.md)
 说明日期、缺值及历史接口；个券等权价格变化不替代这一指数指标。

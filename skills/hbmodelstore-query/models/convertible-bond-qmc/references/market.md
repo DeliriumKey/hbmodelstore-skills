@@ -35,12 +35,12 @@
 
 ## 查询与绘图
 
-普通查数直接使用 MCP：
+通过 Skill 脚本直接请求以下 HTTP 路径：
 
-- `get_convertible_qmc_market_history`：可选日期、券种、平价上下限及转股溢价率上限；参数以 MCP 工具定义为准。不传样本筛选条件时返回全部有效券的聚合。
-- `get_convertible_qmc_market_groups_history`：同样的筛选参数，返回每日低、中、高三组的理论溢价率、相对历史值与券数。
-- `get_convertible_qmc_market_volatility_history(start=..., end=...)`：中证1000股指期权校准时序。
-- `get_convertible_premium_history(start=..., end=...)`：同区间的百元溢价率对照。
+- `GET /models/convertible-bond-qmc/market-history`：可选日期、券种、平价上下限及转股溢价率上限；参数以 HTTP API 定义为准。不传样本筛选条件时返回全部有效券的聚合。
+- `GET /models/convertible-bond-qmc/market-groups-history`：同样的筛选参数，返回每日低、中、高三组的理论溢价率、相对历史值与券数。
+- `GET /models/convertible-bond-qmc/market-volatility-history?start=...&end=...`：中证1000股指期权校准时序。
+- `GET /models/convertible-bond-premium/history?start=...&end=...`：同区间的百元溢价率对照。
 
 QMC 查询默认最近3660个自然日，指定区间也不超过这一上限。均返回 `rows`，以 `model_date` 对齐。
 市场预览默认不指定起止日期，读取可用历史；百元溢价率与波动率按市场结果的首末日期查询。
@@ -51,16 +51,16 @@ QMC 查询默认最近3660个自然日，指定区间也不超过这一上限。
 
 ### 分组取数
 
-使用 `get_convertible_qmc_market_groups_history`，传入与整体市场相同的日期和筛选条件。
+使用 `GET /models/convertible-bond-qmc/market-groups-history`，传入与整体市场相同的日期和筛选条件。
 日度分组由服务端计算，不逐日下载截面，也不依赖本地预制数据。需要下钻组内个券时，
-再用 `get_convertible_qmc_cross_section` 读取完整截面。
+再用 `GET /models/convertible-bond-qmc/cross-section` 读取完整截面。
 
 相对历史比较直接使用 API 的 `low_relative_pp`、`mid_relative_pp`、`high_relative_pp`，单位为百分点。
 服务端自动补足此前计算窗口，客户端不再减均值。`low_pct`、`mid_pct`、`high_pct` 保留原始值。
 
 ### 导出
 
-将四个完整 MCP 对象分别保存在 `market`、`groups`、`premium`、`volatility` 键下，形成 `market.json`。
+将四个完整 API 对象分别保存在 `market`、`groups`、`premium`、`volatility` 键下，形成 `market.json`。
 有快照时直接复用；需要一次性落盘可用标准库脚本：
 
 ```bash

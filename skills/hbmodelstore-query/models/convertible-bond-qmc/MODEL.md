@@ -1,7 +1,7 @@
 # 转债拟蒙特卡洛估值
 
 模型标识 `convertible-bond-qmc`，读取已计算结果，不运行定价，不涉及基金份额解析。
-概况与实际覆盖用 `get_convertible_qmc_info`；工具参数以 MCP schema 为准。
+概况与实际覆盖用 `GET /models/convertible-bond-qmc/info`；参数以 HTTP API 定义为准。
 
 ## 面板组件
 

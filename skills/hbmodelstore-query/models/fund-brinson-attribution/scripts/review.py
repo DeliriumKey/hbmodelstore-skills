@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from drilldown import effect_history, industry_history, security_groups, security_history
+from industry_securities import industry_securities
 from markdown_table import number, table
 from public_data import load_json, unwrap
 
@@ -20,6 +21,7 @@ FIELDS = [
     ("industry_allocation_effect", "股票行业配置"),
     ("security_selection_effect", "股票选择"),
     ("convertible_total", "转债贡献"),
+    ("index_residual_effect", "指数补差"),
     ("fit_residual", "主动调仓"),
     ("benchmark_bridge", "基准桥接"),
 ]
@@ -51,9 +53,33 @@ def view_table(headers, fields, rows, *, text=()):
 
 def render_drilldown(view, command, kind="security"):
     scope = view["scope"]
-    heading = f"区间：{scope['period_start']}～{scope['period_end']}"
+    heading = f"归因区间：{scope['period_start']}～{scope['period_end']}"
+    if command == "industry-securities":
+        heading += f"；{view['industry_standard']} {view['industry_name']}"
+        body = view_table(
+            ["股票代码", "股票名称", "平均权重", "持仓拟合收益贡献", "选股贡献"],
+            ["security_code", "security_name", "average_holding_nav_weight",
+             "linked_fitted_contribution", "linked_selection_contribution"],
+            view["display_rows"], text=("security_code", "security_name"),
+        )
+        note = ("平均权重取已纳入归因的各期期初披露净值权重，除以区间全部期数。"
+                "持仓拟合收益贡献按拟合组合期初累计净值衔接；选股贡献沿用原Brinson链接。"
+                "两列分别衡量持仓拟合回报与相对行业表现，不相加。")
+        if view["excluded_records"]:
+            note += (f"另有{len(view['excluded_records'])}条未纳入归因的证券期记录，"
+                     "详见JSON的excluded_records。")
+        return f"{heading}\n\n{body}\n\n{note}"
+    rows = [
+        {
+            **r,
+            "period_range": f"{r['period_start']}～{r['period_end']}",
+            "holding_report_date": r["period_start"],
+        }
+        for r in view["rows"]
+    ]
     if "market" in view:
-        heading += f"；市场：{'A股' if view['market'] == 'A_SHARE' else '港股'}"
+        label = dict(A_SHARE="A股", HK="港股", A_HK="合并行业").get(view["market"], view["market"])
+        heading += f"；市场：{label}"
     if command == "effect":
         s = view["summary"]
         stats = table(
@@ -80,9 +106,9 @@ def render_drilldown(view, command, kind="security"):
                 ]
             ],
         )
-        headers = ["期末", "实际收益", "静态持仓收益", "主动调仓", "基准桥接"]
+        headers = ["归因区间", "实际收益", "静态持仓收益", "主动调仓", "基准桥接"]
         fields = [
-            "period_end",
+            "period_range",
             "fund_return",
             "fitted_portfolio_return",
             "fit_residual",
@@ -94,22 +120,23 @@ def render_drilldown(view, command, kind="security"):
         detail = view_table(
             [*headers, "对区间的链接贡献"],
             [*fields, "linked_contribution"],
-            view["rows"],
-            text=("period_end",),
+            rows,
+            text=("period_range",),
         )
         return f"{heading}\n\n{stats}\n\n{detail}"
     if command == "history":
-        rows = [{**r, "status": STATUS_LABELS[r["status"]]} for r in view["rows"]]
+        rows = [{**r, "status": STATUS_LABELS[r["status"]]} for r in rows]
         if kind == "security":
             headers = [
-                "期末",
+                "归因区间",
+                "持仓基准日",
                 "代码",
                 "名称",
                 "状态",
                 "行业标准",
                 "行业",
-                "披露权重",
-                "归因权重",
+                "期初披露权重",
+                "期初归因权重",
                 "股票收益",
                 "行业收益",
                 "相对行业收益差",
@@ -117,7 +144,8 @@ def render_drilldown(view, command, kind="security"):
                 "链接选股贡献",
             ]
             fields = [
-                "period_end",
+                "period_range",
+                "holding_report_date",
                 "security_code",
                 "security_name",
                 "status",
@@ -131,17 +159,18 @@ def render_drilldown(view, command, kind="security"):
                 "selection_contribution",
                 "linked_selection_contribution",
             ]
-            text = fields[:6]
+            text = fields[:7]
         else:
             headers = [
-                "期末",
+                "归因区间",
+                "持仓基准日",
                 "行业标准",
                 "行业代码",
                 "行业",
                 "状态",
-                "占基金净值权重",
-                "市场内组合权重",
-                "市场内基准权重",
+                "期初占基金净值权重",
+                "期初市场内组合权重",
+                "期初市场内基准权重",
                 "组合行业收益",
                 "行业基准收益",
                 "配置贡献",
@@ -150,7 +179,8 @@ def render_drilldown(view, command, kind="security"):
                 "链接选择贡献",
             ]
             fields = [
-                "period_end",
+                "period_range",
+                "holding_report_date",
                 "industry_standard",
                 "industry_code",
                 "industry_name",
@@ -165,22 +195,23 @@ def render_drilldown(view, command, kind="security"):
                 "linked_allocation_effect",
                 "linked_selection_effect",
             ]
-            text = fields[:5]
+            text = fields[:6]
         return f"{heading}\n\n{view_table(headers, fields, rows, text=text)}"
-    rows = [{**r, "group": GROUP_LABELS[r["group"]]} for r in view["rows"]]
+    rows = [{**r, "group": GROUP_LABELS[r["group"]]} for r in rows]
     summary = [{**r, "group": GROUP_LABELS[r["group"]]} for r in view["summary"]]
     totals = view_table(
-        ["分组", "平均归因权重", "区间链接选股贡献"],
+        ["分组", "平均期初归因权重", "区间链接选股贡献"],
         ["group", "average_attribution_nav_weight", "linked_selection_contribution"],
         summary,
         text=("group",),
     )
     detail = view_table(
         [
-            "期末",
+            "归因区间",
+            "持仓基准日",
             "分组",
             "只数",
-            "归因权重",
+            "期初归因权重",
             "选股贡献",
             "正选股贡献",
             "负选股贡献",
@@ -190,7 +221,8 @@ def render_drilldown(view, command, kind="security"):
             "篮子收益差",
         ],
         [
-            "period_end",
+            "period_range",
+            "holding_report_date",
             "group",
             "security_count",
             "attribution_nav_weight",
@@ -203,7 +235,7 @@ def render_drilldown(view, command, kind="security"):
             "basket_excess",
         ],
         rows,
-        text=("period_end", "group", "security_count"),
+        text=("period_range", "holding_report_date", "group", "security_count"),
     )
     return f"{heading}\n\n{totals}\n\n{detail}"
 
@@ -219,8 +251,16 @@ def drilldown_view(
     industry=None,
     standard=None,
     market="A_SHARE",
+    top=12,
 ):
     payload = unwrap(payload)
+    if command == "industry-securities":
+        return industry_securities(payload, industry, standard=standard, market=market,
+                                   segment=segment, top=top)
+    if market == "A_HK" and (command == "groups" or kind != "industry"):
+        raise ValueError(
+            "Stocks retain their listing market; select A_SHARE or HK for stock drilldown"
+        )
     if command == "effect":
         return effect_history(payload, effect, segment)
     if command == "groups":
@@ -264,9 +304,12 @@ def render(payload, command, *, segment=0, limit=5):
     if detail["status"] != "complete":
         raise ValueError("Selected drilldown is incomplete")
     ranked = sorted(detail["rows"], key=lambda r: float(r["linked_contribution"]))
-    chosen = [r for r in reversed(ranked) if float(r["linked_contribution"]) > 0][:limit] + [
-        r for r in ranked if float(r["linked_contribution"]) < 0
-    ][:limit]
+    if limit == 0:
+        chosen = list(reversed(ranked))
+    else:
+        chosen = [r for r in reversed(ranked) if float(r["linked_contribution"]) > 0][:limit] + [
+            r for r in ranked if float(r["linked_contribution"]) < 0
+        ][:limit]
     identity = (
         [
             ("market_code", "市场"),
@@ -295,11 +338,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "command",
-        choices=["summary", "periods", "industries", "securities", "effect", "history", "groups"],
+        choices=["summary", "periods", "industries", "securities", "effect", "history", "groups",
+                 "industry-securities"],
     )
     parser.add_argument("--input", required=True)
     parser.add_argument("--segment", type=int, default=0)
-    parser.add_argument("--limit", type=int, choices=range(1, 21), default=5)
+    parser.add_argument("--limit", type=int, choices=range(0, 21), default=5,
+                        help="Rows per contribution direction; 0 includes all rows")
     parser.add_argument("--effect", default="fit_residual", help="Effect field for effect history")
     parser.add_argument("--kind", choices=["security", "industry"], default="security")
     parser.add_argument(
@@ -307,11 +352,13 @@ def main():
     )
     parser.add_argument("--industry", help="Exact industry code or name")
     parser.add_argument("--standard", help="Industry standard, e.g. SW2021")
-    parser.add_argument("--market", choices=["A_SHARE", "HK"], default="A_SHARE")
+    parser.add_argument("--top", type=int, default=12,
+                        help="Industry stocks shown; 0 shows all, others grouped")
+    parser.add_argument("--market", choices=["A_SHARE", "HK", "A_HK"], default="A_SHARE")
     parser.add_argument("--format", choices=["markdown", "json"], default="markdown")
     args = parser.parse_args()
     payload = load_json(args.input)
-    if args.command in {"effect", "history", "groups"}:
+    if args.command in {"effect", "history", "groups", "industry-securities"}:
         view = drilldown_view(
             payload,
             args.command,
@@ -322,6 +369,7 @@ def main():
             industry=args.industry,
             standard=args.standard,
             market=args.market,
+            top=args.top,
         )
         print(
             json.dumps(view, ensure_ascii=False, indent=2)
@@ -330,7 +378,7 @@ def main():
         )
     else:
         if args.format != "markdown":
-            parser.error("--format json is available for effect/history/groups")
+            parser.error("--format json is available for effect/history/groups/industry-securities")
         print(render(payload, args.command, segment=args.segment, limit=args.limit))
 
 

@@ -2,7 +2,7 @@
 
 `model_key`：`fund-reference`
 
-使用 MCP 的 `search_funds` 和 `resolve_fund`。
+用 Skill 脚本请求 `GET /models/fund-reference/search` 和 `GET /models/fund-reference/resolve`。
 
 接口参数与响应结构可用 `get_doc(path="/docs/api-reference")` 读取；文档工具不可用时读取
 [API Markdown](https://api.delirium.com.cn/llms.mdx/docs/api-reference/content.md)，定位 `/models/fund-reference/` 的接口。

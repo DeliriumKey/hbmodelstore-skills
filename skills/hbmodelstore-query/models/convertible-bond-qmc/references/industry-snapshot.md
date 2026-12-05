@@ -27,7 +27,7 @@
 ## 查询与绘图
 
 “看看最新的各行业转债估值截面”使用本面板组件，默认值由面板组件承接，不要求用户列出字段和排序。
-网站用 `get_convertible_qmc_industry_dates` 对应日期和 `get_convertible_qmc_industry_history`
+网站用 `GET /models/convertible-bond-qmc/industry-dates` 对应日期和 `GET /models/convertible-bond-qmc/industry-history`
 的单日汇总（`start=end`、`industries=none`）；生成离线网页时，现有导出器接收
 [完整同日个券截面](query.md)，使用同一逐券中位数口径：
 
@@ -38,7 +38,7 @@ python3 "$SKILL_DIR/models/convertible-bond-qmc/scripts/visualize.py" \
 
 默认全部券，不传 `--bond-type` 或Q组筛选；旧状态中的 `group` 不限制行业样本。
 保留 `industry_standard`、行业代码、`industry_as_of_date` 和模型版本。离线页沿用输入分类版本，
-换版本需重新导出。接口通过统一 API/MCP 查询。
+换版本需重新导出。接口通过Skill 脚本直接调用 HTTP API 查询。
 输出是行业横向柱状图和汇总表，不默认追加个券名单。分析指引见[行业与个券比较](../analysis/valuation-review.md)。
 
 ## 可选分布图

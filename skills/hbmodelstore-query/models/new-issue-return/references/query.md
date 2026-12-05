@@ -34,7 +34,7 @@
 
 ## 查询与绘图
 
-先发现客户端工具：`get_new_issue_info`、`get_hs_new_issues`、`get_bse_new_issues`、`get_reit_new_issues`。
+通过 Skill 查询脚本读取接口：`GET /models/new-issue-return/info`、`GET /models/new-issue-return/hs`、`GET /models/new-issue-return/bse`、`GET /models/new-issue-return/reits`。
 信息接口用于确认实际覆盖和更新日期。参数以发现的工具 schema 为准，响应结构以公开 OpenAPI 为准；
 模型口径与字段含义按[模型入口](../MODEL.md)读取文档 MCP。
 
@@ -49,6 +49,9 @@ python "$SKILL_DIR/models/new-issue-return/scripts/query.py" --output issues.jso
 
 按指定区间导出可加 `--start YYYY-MM-DD --end YYYY-MM-DD`；省略时导出各市场起点以来的数据。
 脚本先读覆盖信息，再自动翻页并检查发行标识重复；所有请求成功后才写文件。
+外部版使用同一脚本：Windows 上由 Wind Excel 自动补齐发行原始字段；其他系统传入
+`--market-workbook issues.xlsx`。表头、日期匹配及保存方法见[统一取数](../../../references/data-access.md#外部打新)。
+只需收益图时可加 `--model-only`，沿用 API 的派生测算项，配售率列显示模糊占位。
 HTTP 404 表示部署目标没有该路由，503 表示数据依赖尚不可用，均不能解释成没有发行或收益为零。
 日期、覆盖数量和 `updated_at` 来自接口，不用本机日期冒充数据更新日。
 

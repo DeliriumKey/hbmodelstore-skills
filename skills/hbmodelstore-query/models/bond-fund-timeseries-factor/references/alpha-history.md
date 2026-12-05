@@ -78,7 +78,7 @@ python3 "$SKILL_DIR/models/bond-fund-timeseries-factor/scripts/visualize.py" \
   alpha-history --input alpha-history.json --output 000032-alpha.html
 ```
 
-`--input` 接受完整 MCP 响应、原始单基金 API 响应，或 `query.py alpha-history` 输出的单基金 `data.series`
+`--input` 接受完整 API 响应、原始单基金 API 响应，或 `query.py alpha-history` 输出的单基金 `data.series`
 封装；文件必须只包含一只基金。使用 `--input` 时不能再传 `--start`、`--end`。
 
 `combined_score` 只在显式传权重时由客户端派生，不写回数据库。

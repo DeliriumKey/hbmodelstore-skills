@@ -34,9 +34,9 @@
 
 ## 查询与输出
 
-调用 `get_equity_factor_comparison(fund_code, model_date, peers=5)`；`peers` 在 5–10 中预先选定，
+调用 `GET /models/equity-fund-timeseries-factor/comparison?fund_code=...&date=...&peers=5`；`peers` 在 5–10 中预先选定，
 不根据结果改人数。分类、版本和规格取目标当日记录，不手填类别。综合分析时通常将模型日固定为
-单基历史末日。接口最多处理 10000 只同类基金；参数与错误契约以 MCP schema 为准。
+单基历史末日。接口最多处理 10000 只同类基金；参数与错误契约以 HTTP API 定义为准。
 保留 `factor_scales`、距离与实际候选数量，供核对选样依据。
 
 需要保存结果时使用：

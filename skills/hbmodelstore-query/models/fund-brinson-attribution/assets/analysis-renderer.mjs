@@ -1,14 +1,14 @@
 // Reuse the single-period website/Skill chart style; only adapt linked result data.
 // Fetching and Carino calculations stay in the analysis layer, never in this renderer.
 import { brinsonOption, numeric, formatPercent, formatContribution, weightCellBackground, returnCellBackground,
-  ASSETS, linkedAssetTableRows, assetWeightColorLimit, assetContributionColorLimit } from './brinson-renderer.mjs';
-import { SECURITY_RANKING_COLUMNS, CONVERTIBLE_RANKING_COLUMNS, INDUSTRY_RANKING_COLUMNS, MISSING_SECURITY_INDUSTRY, securityRankingFilters,
+  ASSETS, linkedAssetTableRows, assetWeightColorLimit, assetContributionColorLimit, localDataPlaceholder } from './brinson-renderer.mjs';
+import { SECURITY_RANKING_COLUMNS, CONVERTIBLE_RANKING_COLUMNS, INDUSTRY_RANKING_COLUMNS, industryTotal, MISSING_SECURITY_INDUSTRY, securityRankingFilters,
   groupIndustryRankings,
   filterSecurityRankings, sortRankingRows, securityRankingPage } from './analysis-tables.mjs';
 
 const pct = formatPercent;
 const fmtDate = (v) => v.replaceAll('-', '/');
-const marketNames = { A_SHARE: 'A股', HK: '港股', CONVERTIBLE_BOND: '转债', PURE_BOND: '纯债' };
+const marketNames = { A_HK: '合并行业', A_SHARE: 'A股', HK: '港股', CONVERTIBLE_BOND: '转债', PURE_BOND: '纯债' };
 export const PERIOD_PERFORMANCE_FIELDS = ['fund_return', 'benchmark_return', 'market_allocation_effect', 'industry_allocation_effect', 'security_selection_effect', 'residual_effect'];
 export function periodPerformanceColorLimit(periods) {
   return Math.max(0, ...periods.flatMap(row => PERIOD_PERFORMANCE_FIELDS.map(key => Math.abs(numeric(row[key]) ?? 0))));
@@ -124,11 +124,11 @@ function industryStandardTable(group, maximum) {
     sort.column = column; draw();
   } };
   function draw() {
-    const rows = sortRankingRows(group.rows, INDUSTRY_RANKING_COLUMNS[sort.column][1], sort.descending);
+    const rows = [...sortRankingRows(group.rows, INDUSTRY_RANKING_COLUMNS[sort.column][1], sort.descending), industryTotal(group.rows)];
     content.replaceChildren(table(INDUSTRY_RANKING_COLUMNS.map(([label]) => label), rows.map(row => [
       row.name, pct(row.average_portfolio_weight), pct(row.average_benchmark_weight),
+      amount(row.linked_benchmark_contribution), amount(row.linked_fitted_contribution),
       amount(row.linked_allocation_contribution), amount(row.linked_selection_contribution),
-      group.period_count ? `${row.observed_periods}/${group.period_count}` : String(row.observed_periods),
     ]), sort, (i, column) => column === 1 || column === 2
       ? weightCellBackground(rows[i][INDUSTRY_RANKING_COLUMNS[column][1]], maximum) : null));
   }
@@ -139,8 +139,9 @@ function industryStandardTable(group, maximum) {
 function industryContributions(data) {
   const block = section('股票行业贡献');
   if (unavailable(block, data)) return block;
-  let market = 'A_SHARE';
-  block.firstChild.append(select('行业市场', [['A_SHARE', 'A股'], ['HK', '港股']], market,
+  const markets = [...new Set(data.rows.map(row => row.market_code))];
+  let market = markets.includes('A_HK') ? 'A_HK' : markets[0] || 'A_SHARE';
+  block.firstChild.append(select('行业市场', markets.map(v => [v, marketNames[v] || v]), market,
     value => { market = value; draw(); }));
   const content = el('div', undefined, 'ranking-content'); block.append(content);
   function draw() {
@@ -149,7 +150,7 @@ function industryContributions(data) {
     const maximum = Math.max(0, ...marketRows.flatMap(r => [numeric(r.average_portfolio_weight) ?? 0, numeric(r.average_benchmark_weight) ?? 0]));
     content.replaceChildren(...groups.map(group => industryStandardTable(group, maximum)));
     if (!groups.length) content.append(el('p', '本区间无可归因项目', 'muted'));
-    content.append(el('p', '权重为各半年期市场内权重的平均值；配置与选择贡献为跨期链接结果。', 'source'));
+    content.append(el('p', data.rows.some(row => row.weight_basis === 'nav') ? '权重按基金净值口径跨期平均；配置与选择贡献先分市场计算，再按行业链接汇总。' : '权重为各半年期市场内权重的平均值；配置与选择贡献为跨期链接结果。', 'source'));
   }
   draw(); return block;
 }
@@ -195,7 +196,8 @@ function securityRankings(data, segment) {
     const limits = weights.map(field => Math.max(0, ...data.rows.filter(row => row.market_code === market).map(row => numeric(row[field]) ?? 0)));
     const resultTable = table(SECURITY_RANKING_COLUMNS.map(([label]) => label), result.rows.map(row => [row.security_code || '—', row.name || '—',
       row.industry_name || '—',
-      pct(row.cumulative_holding_weight), pct(row.average_period_holding_weight), amount(row.linked_contribution),
+      row.holding_local ? localDataPlaceholder() : pct(row.cumulative_holding_weight),
+      row.holding_local ? localDataPlaceholder() : pct(row.average_period_holding_weight), amount(row.linked_contribution),
       `${row.observed_periods}/${segment.period_count}`]), sort,
     (i, column) => column === 3 || column === 4 ? weightCellBackground(result.rows[i][weights[column - 3]], limits[column - 3]) : null, [0, 1, 2]);
     if (result.pageCount > 1) {
@@ -215,16 +217,6 @@ function securityRankings(data, segment) {
       caption(segment.period_start, segment.period_end));
   }
   draw(); return block;
-}
-export function navOption(path, fundName, { dark = false } = {}) {
-  const base = brinsonOption('nav', path.points, { dark, fundName });
-  return {
-    ...base,
-    aria: { enabled: true, description: `${fundName}连续区间的实际、持仓拟合与模型复合基准净值，按半年期复利衔接。` },
-    // Industry-matched NAV is not linked in the current analysis contract.
-    // Do not invent a fourth curve just to match the single-period series count.
-    series: base.series.filter(series => series.name !== '行业匹配组合'),
-  };
 }
 export function effectsOption(segment, labels, { dark = false } = {}) {
   return brinsonOption('effects', [segment.effects], { dark, effectLabels: labels, linked: true });
@@ -250,7 +242,7 @@ export function renderBrinsonAnalysis({ echarts, root, analysis,
     `未参与：${analysis.coverage.rejected_periods.map(p => `${p.period_end}（${p.detail}）`).join('；')}`));
   root.append(warnings);
   if (!analysis.segments.length) {
-    root.append(el('p', '当前区间没有可汇总的完整半年期，未生成零收益或空白曲线。'));
+    root.append(el('p', '当前区间没有可汇总的完整半年期。'));
     return () => {};
   }
   const control = el('label', '连续分析区间  ', 'segment-control');
@@ -303,13 +295,6 @@ export function renderBrinsonAnalysis({ echarts, root, analysis,
     }
     summary.append(caption(s.period_start, s.period_end));
     content.append(summary);
-    const nav = section(`${fundName} · 净值对比`); content.append(nav);
-    s.nav_paths.forEach(path => {
-      if (s.nav_paths.length > 1) nav.append(el('p', `净值段：${fmtDate(path.period_start)}~${fmtDate(path.period_end)}`, 'muted'));
-      drawChart(nav, theme => navOption(path, fundName, theme), path.points[0].trade_date, path.points.at(-1).trade_date);
-    });
-    s.nav_issues.forEach(issue => nav.append(el('p', `净值未衔接 ${issue.period_end}：${issue.detail}`, 'muted')));
-    if (!s.nav_paths.length && !s.nav_issues.length) nav.append(el('p', '本区间暂无净值曲线', 'muted'));
     if (historyOption(periods, s)) {
       const history = section(`${fundName} · 半年期归因历史`); content.append(history);
       drawChart(history, theme => historyOption(periods, s, theme), s.period_start, s.period_end);

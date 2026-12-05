@@ -11,7 +11,8 @@ from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from public_data import api_url, fetch_json
+from public_data import api_url
+from query import query_data
 
 BASE_URL = api_url("/models/fund-brinson-attribution")
 FUND_CODE = re.compile(r"^[0-9]{6}(?:!\d+)?(?:\.OF)?$", re.IGNORECASE)
@@ -30,16 +31,31 @@ def fetch(
     period_end: str | None = None,
     period_ends: list[str] | tuple[str, ...] | None = None,
     limit=40,
+    industry_level=1,
+    merge_to_2021=False,
+    merge_hk=False,
+    market_workbook=None,
+    model_only=False,
 ):
     code = normalize_code(fund_code)
+    if industry_level not in (1, 2) or isinstance(industry_level, bool):
+        raise ValueError("industry_level must be 1 or 2")
+    if not isinstance(merge_to_2021, bool) or not isinstance(merge_hk, bool):
+        raise ValueError("industry merge options must be booleans")
     params = {"fund_code": code}
+    if industry_level != 1 or merge_to_2021 or merge_hk:
+        params.update(
+            industry_level=industry_level,
+            merge_to_2021=str(merge_to_2021).lower(),
+            merge_hk=str(merge_hk).lower(),
+        )
     if endpoint == "history":
         if not 1 <= limit <= 40:
             raise ValueError("history limit must be between 1 and 40")
         params["limit"] = limit
-    elif endpoint in {"period", "nav-comparison"}:
+    elif endpoint == "period":
         params["period_end"] = date.fromisoformat(period_end).isoformat()
-    elif endpoint in {"periods", "nav-comparisons"}:
+    elif endpoint == "periods":
         if not isinstance(period_ends, (list, tuple)) or not 1 <= len(period_ends) <= 40:
             raise ValueError("batch period_ends must contain between 1 and 40 dates")
         dates = []
@@ -54,9 +70,13 @@ def fetch(
         params["period_ends"] = dates
     else:
         raise ValueError("unsupported public endpoint")
-    url = f"{BASE_URL}/{endpoint}?{urllib.parse.urlencode(params, doseq=True)}"
     try:
-        return fetch_json(url)
+        inputs = (
+            dict(market_workbook=market_workbook, model_only=model_only)
+            if endpoint in {"period", "periods"}
+            else {}
+        )
+        return query_data("/models/fund-brinson-attribution/" + endpoint, params, **inputs)
     except urllib.error.HTTPError as exc:
         raise ValueError(f"public API {endpoint}: HTTP {exc.code}") from exc
     except (urllib.error.URLError, TimeoutError) as exc:

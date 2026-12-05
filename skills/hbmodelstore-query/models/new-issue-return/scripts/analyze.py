@@ -123,6 +123,13 @@ def analyze(
     price_field = PRICE_FIELDS[price_basis]
     valid, omitted = [], []
     for row in selected:
+        terms = (
+            row.get("scenario_inputs", {})
+            .get("by_investor", {})
+            .get(investor_class if market == "hs" else "default", {})
+            .get(price_basis)
+        )
+        derived = terms is not None and "issue_price" not in row
         reason = None
         missing = []
         if market == "hs" and row.get("has_offline") in (False, 0):
@@ -130,10 +137,16 @@ def analyze(
         elif not row.get("listing_date"):
             reason = "pending"
         else:
-            missing = [
-                f for f in ("issue_price", price_field, rate_field, cap_field) if row.get(f) is None
-            ]
-            if market == "hs" and row.get("has_offline") not in (True, 1):
+            missing = (
+                list(terms["missing"])
+                if derived
+                else [
+                    f
+                    for f in ("issue_price", price_field, rate_field, cap_field)
+                    if row.get(f) is None
+                ]
+            )
+            if not derived and market == "hs" and row.get("has_offline") not in (True, 1):
                 missing.append("has_offline")
             if missing:
                 reason = "missing_data"
@@ -147,20 +160,57 @@ def analyze(
                 }
             )
             continue
+        if derived:
+            maximum = number(row["scenario_inputs"]["maximum_subscription_amount"])
+            if maximum <= 0:
+                raise ValueError(f"Invalid scenario amount for {row['code']}")
+            valid.append(
+                (
+                    row,
+                    None,
+                    None,
+                    None,
+                    None,
+                    maximum,
+                    number(terms["profit_per_amount"]),
+                    number(terms["first_day_return_pct"]),
+                )
+            )
+            continue
         issue, sell, rate, cap = (
             number(row[f]) for f in ("issue_price", price_field, rate_field, cap_field)
         )
         if issue <= 0 or sell <= 0 or cap <= 0 or not 0 <= rate <= 1:
             raise ValueError(f"Invalid financial values for {row['code']}")
-        valid.append((row, issue, sell, rate, cap))
+        valid.append((row, issue, sell, rate, cap, None, None, None))
     scenarios = []
     for capital in amounts:
         total = Decimal(0)
         history, details = [], []
-        for row, issue, sell, rate, cap in valid:
-            requested = min(capital * ratio / issue, cap)
-            allocated = requested * rate
-            profit = allocated * (sell - issue)
+        for row, issue, sell, rate, cap, maximum, unit_profit, change in valid:
+            derived = maximum is not None
+            if derived:
+                amount = min(capital * ratio, maximum)
+                profit = amount * unit_profit
+                inputs = {
+                    "first_day_return_pct": float(change),
+                    "subscription_amount": str(amount),
+                    "maximum_subscription_amount": str(maximum),
+                    "local_inputs_required": ["allocation_rate"],
+                }
+            else:
+                requested = min(capital * ratio / issue, cap)
+                allocated = requested * rate
+                profit = allocated * (sell - issue)
+                inputs = {
+                    "issue_price": str(issue),
+                    "sell_price": str(sell),
+                    "first_day_return_pct": float((sell - issue) / issue * 100),
+                    "subscription_cap": str(cap),
+                    "allocation_rate": str(rate),
+                    "subscription_units": str(requested),
+                    "allocated_units": str(allocated),
+                }
             total += profit
             point = {
                 "date": row["listing_date"],
@@ -177,13 +227,7 @@ def analyze(
                     "code": row["code"],
                     "name": row["name"],
                     "listing_date": row["listing_date"],
-                    "issue_price": str(issue),
-                    "sell_price": str(sell),
-                    "first_day_return_pct": float((sell - issue) / issue * 100),
-                    "subscription_cap": str(cap),
-                    "allocation_rate": str(rate),
-                    "subscription_units": str(requested),
-                    "allocated_units": str(allocated),
+                    **inputs,
                     "profit_yuan": str(profit),
                     "return_pct": float(profit / capital * 100),
                 }

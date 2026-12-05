@@ -16,7 +16,7 @@ const escapeHtml = text => String(text ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // Background is one complete, fixed-date category; history never changes that population.
-export function prepareStyleMap(payload, years = 3, displayStart) {
+export function prepareStylePosition(payload, years = 3, displayStart) {
   const { history, cross_section: cross } = payload;
   if (!history?.rows?.length || history.has_more !== false || history.next_start != null)
     throw new Error('需要完整的单基金历史。');
@@ -48,26 +48,34 @@ export function prepareStyleMap(payload, years = 3, displayStart) {
     return row && before && coordinates(row).every(finite) && coordinates(before).every(finite)
       && sameSpec(before, row) ? [{ coords: [coordinates(before), coordinates(row)], before, row }] : [];
   });
-  const peerHistory = payload.peer_history;
+  return { latest, points, segments, timeline: modelDates.map(day => ({ day, row: byDate.get(day) })), start: sampled[0].model_date,
+    peers: cross.rows.filter(row => row.code !== latest.code && sameSpec(row, latest) && coordinates(row).every(finite)) };
+}
+
+export function prepareStyleMap(payload, years = 3, displayStart) {
+  const data = prepareStylePosition(payload, years, displayStart);
+  const { history, peer_history: peerHistory } = payload;
   if (peerHistory?.fund_code !== history.fund_code || peerHistory?.frequency !== 'daily' || peerHistory.has_more !== false || peerHistory.next_start != null
     || peerHistory?.statistic !== 'median' || peerHistory?.includes_target !== true || !Array.isArray(peerHistory.rows))
     throw new Error('需要与基金对应的完整日频同类中位数与分位数历史。');
   const peerByDate = new Map(peerHistory.rows.map(row => [row.model_date, row]));
   if (peerByDate.size !== peerHistory.rows.length) throw new Error('同类历史日期重复。');
-  for (const row of sampled) {
+  for (const { row } of data.timeline) {
+    if (!row) continue;
     const peer = peerByDate.get(row.model_date);
     if (!peer || !sameSpec(peer, row) || peer.category !== row.category || peer.cb_enabled !== row.cb_enabled
       || STYLE_FACTORS.some(([field]) => !Number.isInteger(peer.sample_counts?.[field]) || peer.sample_counts[field] < 0
         || (peer.sample_counts[field] > 0 ? !finite(peer.median?.[field]) : peer.median?.[field] !== null)))
       throw new Error('同类中位数与基金当期日期、分类或规格不一致。');
   }
-  const timeline = modelDates.map(day => ({ day, row: byDate.get(day), peer: peerByDate.get(day) }));
-  return { latest, points, segments, timeline, start: sampled[0].model_date,
-    peers: cross.rows.filter(row => row.code !== latest.code && sameSpec(row, latest) && coordinates(row).every(finite)) };
+  return { ...data, timeline: data.timeline.map(point => ({ ...point, peer: peerByDate.get(point.day) })) };
 }
 
-export function equityStyleMapOption(payload, { years = 3, start, dark = false, width = 800, height = 360 } = {}) {
-  const { latest, peers, points, segments } = prepareStyleMap(payload, years, start);
+export function equityStyleMapOption(payload, options = {}) {
+  return positionOption(prepareStylePosition(payload, options.years, options.start), options);
+}
+
+function positionOption({ latest, peers, points, segments }, { dark = false, width = 800, height = 360 }) {
   const red = '#d80012', gray = dark ? '#bfbfbf' : '#7f7f7f';
   const dot = row => ({ value: coordinates(row), row });
   const firstDate = Date.parse(points[0].model_date), lastDate = Date.parse(latest.model_date);
@@ -121,15 +129,18 @@ export function equityStyleMapOption(payload, { years = 3, start, dark = false, 
   return prepareOption(option, { width, height, dark, layout: 'preserve', axisLayout: 'preserve' }).option;
 }
 
-export function equityStyleHistoryOption(payload, { years = 3, start, field = 'beta_vmg_ep', dark = false, width = 800, height = 190, mode = 'exposure' } = {}) {
+export function equityStyleHistoryOption(payload, options = {}) {
+  return historyOption(prepareStyleMap(payload, options.years, options.start), payload.peer_history, options);
+}
+
+function historyOption({ timeline }, peerHistory, { field = 'beta_vmg_ep', dark = false, width = 800, height = 190, mode = 'exposure' }) {
   if (!STYLE_FACTORS.some(([key]) => key === field)) throw new Error('Unsupported style factor');
   if (!['exposure', 'percentile'].includes(mode)) throw new Error('Unsupported exposure mode');
-  const { timeline } = prepareStyleMap(payload, years, start);
   const name = STYLE_FACTORS.find(([key]) => key === field)[1];
   const color = FACTOR_COLORS[field][dark ? 1 : 0];
   const peerColor = dark ? '#bfbfbf' : '#7f7f7f';
   const percentile = mode === 'percentile';
-  if (percentile && payload.peer_history.percentile_method !== 'midrank')
+  if (percentile && peerHistory.percentile_method !== 'midrank')
     throw new Error('需要日频同类分位数数据。');
   const peerLabel = percentile ? '同类50%分位' : '同类中位数';
   const valueFor = (point, peer) => percentile
@@ -196,12 +207,14 @@ export function equityStyleHistoryOption(payload, { years = 3, start, field = 'b
   return prepareOption(option, { width, height, dark, layout: 'preserve', axisLayout: 'preserve' }).option;
 }
 
-export function renderEquityStyleMap({ echarts, root, payload, unit = 'all', mode: initialMode = 'exposure', initialStart = undefined, initialEnd = undefined }) {
+export function renderEquityStyleMap({ echarts, root, payload, unit = 'all', mode: initialMode = 'exposure', initialStart = undefined, initialEnd = undefined, deferPeerHistory = false }) {
   if (!['all', 'map', ...STYLE_FACTORS.map(([field]) => field)].includes(unit)) throw new Error('Unknown chart unit');
-  const initial = prepareStyleMap(payload);
+  const deferred = deferPeerHistory && unit === 'all' && !payload.peer_history;
+  const prepare = deferred || unit === 'map' ? prepareStylePosition : prepareStyleMap;
+  const initial = prepare(payload);
   if (initialEnd != null && initialEnd !== initial.latest.model_date)
     throw new Error('风格面板的截止日须与历史末日及同类截面一致，请按该日获取完整历史。');
-  if (initialStart != null) prepareStyleMap(payload, 0, initialStart);
+  if (initialStart != null) prepare(payload, 0, initialStart);
   root.replaceChildren();
   const add = (tag, text, parent = root) => {
     const el = document.createElement(tag); if (text) el.textContent = text;
@@ -226,40 +239,41 @@ export function renderEquityStyleMap({ echarts, root, payload, unit = 'all', mod
   const map = unit === 'all' || unit === 'map' ? makeChart('equity-style-map', '同类风格分布、基金日频轨迹与最新位置', 'clamp(280px,40vw,360px)') : null;
   const mapNote = map ? note() : null;
   const modeControls = add('div'); modeControls.className = 'style-map-controls'; modeControls.style.marginTop = '24px';
-  if (unit === 'map') modeControls.style.display = 'none';
-  const histories = STYLE_FACTORS.filter(([field]) => unit === 'all' || unit === field).map(([field, label]) => {
+  if (unit === 'map' || deferred) modeControls.style.display = 'none';
+  const createHistories = () => STYLE_FACTORS.filter(([field]) => unit === 'all' || unit === field).map(([field, label]) => {
     const heading = add('h3', label); heading.style.cssText = 'font-size:14px;font-weight:600;margin:28px 0 8px';
     const suffix = field.replace('beta_', '').replace('_ep', '');
     const id = field === 'beta_vmg_ep' ? 'value' : field === 'beta_smb_ep' ? 'size' : suffix;
     return { ...makeChart(`equity-style-${id}-history`, `${label}与同类的日频比较`, '190px'), field, heading };
   });
-  const historyNote = note();
-  const group = echarts.connect(histories.map(item => item.chart));
+  let histories = deferred ? [] : createHistories();
+  let historyNote = deferred ? null : note();
+  let group = histories.length ? echarts.connect(histories.map(item => item.chart)) : null;
   const media = matchMedia('(prefers-color-scheme:dark)');
   let years = 3, mode = initialMode, start = initialStart;
   const draw = () => {
     const dark = document.documentElement.classList.contains('dark')
       || (!document.documentElement.classList.contains('light') && media.matches);
+    const data = histories.length ? prepareStyleMap(payload, years, start) : prepareStylePosition(payload, years, start);
     if (map) {
-    map.chart.resize();
-    const selected = map.chart.getOption()?.legend?.[0]?.selected;
-    const option = equityStyleMapOption(payload, { years, start, width: map.el.clientWidth, height: map.el.clientHeight, dark });
-    if (selected) option.legend.selected = selected;
-    map.chart.setOption(option, true);
+      map.chart.resize();
+      const selected = map.chart.getOption()?.legend?.[0]?.selected;
+      const option = positionOption(data, { width: map.el.clientWidth, height: map.el.clientHeight, dark });
+      if (selected) option.legend.selected = selected;
+      map.chart.setOption(option, true);
     }
-    const data = prepareStyleMap(payload, years, start);
     for (const { chart, el, field, heading } of histories) {
       const visible = field !== 'beta_cb' || data.timeline.some(point => point.row?.cb_enabled);
       el.style.display = heading.style.display = visible ? '' : 'none';
       if (!visible) { chart.clear(); continue; }
       const selected = chart.getOption()?.legend?.[0]?.selected;
-      const option = equityStyleHistoryOption(payload, { years, start, field, width: el.clientWidth, height: el.clientHeight, dark, mode });
+      const option = historyOption(data, payload.peer_history, { field, width: el.clientWidth, height: el.clientHeight, dark, mode });
       if (selected) option.legend.selected = selected;
       chart.resize(); chart.setOption(option, true);
     }
     const stamp = value => value.replaceAll('-', '/');
     if (mapNote) mapNote.textContent = `同类：${data.latest.category}；数据来源：Wind、好买基金研究中心，截止日期：${stamp(data.latest.model_date)}`;
-    historyNote.textContent = `数据来源：Wind、好买基金研究中心，时间区间：${stamp(data.start)}~${stamp(data.latest.model_date)}`;
+    if (historyNote) historyNote.textContent = `数据来源：Wind、好买基金研究中心，时间区间：${stamp(data.start)}~${stamp(data.latest.model_date)}`;
   };
   const ranges = [...(initialStart != null ? [['本轮区间', null]] : []), ['近一年', 1], ['近三年', 3], ['全部', 0]];
   const buttons = ranges.map(([label, value]) => {
@@ -278,6 +292,16 @@ export function renderEquityStyleMap({ echarts, root, payload, unit = 'all', mod
   const resize = new ResizeObserver(draw); resize.observe(root);
   const theme = new MutationObserver(draw); theme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
   media.addEventListener('change', draw); draw();
-  return () => { resize.disconnect(); theme.disconnect(); media.removeEventListener('change', draw); echarts.disconnect(group);
+  const dispose = () => { resize.disconnect(); theme.disconnect(); media.removeEventListener('change', draw); if (group) echarts.disconnect(group);
     [map, ...histories].filter(Boolean).forEach(item => item.chart.dispose()); root.replaceChildren(); };
+  return Object.assign(dispose, { attachPeerHistory(peerHistory) {
+    if (!deferred || histories.length) return;
+    const full = { ...payload, peer_history: peerHistory };
+    prepareStyleMap(full, 0);
+    payload = full;
+    histories = createHistories(); historyNote = note();
+    group = echarts.connect(histories.map(item => item.chart));
+    modeControls.style.display = '';
+    draw();
+  } });
 }

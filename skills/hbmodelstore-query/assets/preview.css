@@ -1,4 +1,16 @@
 /* Shared standalone Skill preview shell. Inline this asset; never fetch it at runtime. */
+.hb-preview .local-data-placeholder {
+  display: inline-block;
+  width: 48px;
+  height: 12px;
+  margin: 2px 0;
+  vertical-align: middle;
+  border-radius: 2px;
+  background: #8884;
+  filter: blur(3px);
+  user-select: none;
+}
+
 body.hb-preview {
   color-scheme: light dark;
   --ink: #2b2b2b;
@@ -54,7 +66,7 @@ body.hb-preview :is(button, select, input):not([type="range"]):not(:where(th but
 }
 body.hb-preview :is(button, select) { cursor: pointer; }
 body.hb-preview button:disabled { opacity: .4; cursor: not-allowed; }
-/* Matches apps/docs/components/preview-run-button.tsx. */
+/* Matches hb-research-portal/apps/docs/components/preview-run-button.tsx. */
 body.hb-preview button.preview-run-button {
   display: grid; place-items: center; width: 36px; height: 36px; min-height: 36px;
   flex-shrink: 0; align-self: flex-end; padding: 0; border: 1px solid transparent;
@@ -79,6 +91,13 @@ body.hb-preview td:first-child { text-align: left; }
 body.hb-preview tbody tr:last-child td { border-bottom: 0; }
 body.hb-preview tbody tr:hover { background: var(--hover); }
 body.hb-preview :is(th button, .sort-button) { border: 0; border-radius: 0; min-height: 0; padding: 0; background: transparent; font: inherit; font-weight: 500; }
+/* Matches PreviewEntityButton in hb-research-portal/apps/docs/components/preview-table.tsx. */
+body.hb-preview button.preview-entity-button {
+  border: 0; padding: 0; min-height: 0; background: none;
+  color: inherit; font: inherit; text-align: left; text-decoration: none;
+}
+body.hb-preview button.preview-entity-button:hover { text-decoration: underline; }
+body.hb-preview button.preview-entity-button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 body.hb-preview :is(.pagination, .pager, .ranking-pagination, .alpha-ranking-pages) {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; margin: 0 0 12px;
 }

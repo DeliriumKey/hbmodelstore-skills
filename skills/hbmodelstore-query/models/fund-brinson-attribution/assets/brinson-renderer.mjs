@@ -18,17 +18,28 @@ export function formatContribution(value) {
   return n === null ? '—' : `${n > 0 ? '+' : ''}${(n * 100).toFixed(2)}%`;
 }
 
+export function localDataPlaceholder() {
+  const node = document.createElement('span');
+  node.className = 'local-data-placeholder';
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', '由本地 Excel 提供');
+  return node;
+}
+
 export function holdingDisplayRow(row, convertible = false) {
+  const field = convertible ? 'input_nav_weight' : 'portfolio_nav_weight';
   const holding = {
     security_code: row.security_code,
     security_name: row.security_name,
-    holding_nav_weight: row[convertible ? 'input_nav_weight' : 'portfolio_nav_weight'],
+    holding_nav_weight: row[field],
+    ...(!(field in row) ? { holding_local: true } : {}),
+    ...(!convertible && !('security_return' in row) ? { return_local: true } : {}),
   };
   if (!row.included_in_attribution) return holding;
   return {
     ...row,
     ...holding,
-    // The stock API's legacy field name stores scaled NAV weight, not market share.
+    // The stock API field stores attribution NAV weight, not within-market share.
     attribution_nav_weight: row[convertible ? 'attribution_nav_weight' : 'portfolio_market_weight'],
   };
 }
@@ -178,6 +189,7 @@ export function assetEffects(market) {
     rows.push(
       ['行业配置贡献', market.industry_allocation_effect],
       ['股票选择贡献', market.selection_effect],
+      ['指数补差贡献', market.other_effect ?? 0],
     );
   }
   return rows;
@@ -200,6 +212,7 @@ export function assetTableRows(markets) {
       '正股行业配置贡献',
       '正股选择贡献',
       '转债其他超额贡献',
+      '指数补差贡献',
     ].map((label) => ({
       label,
       kind: 'contribution',
@@ -240,6 +253,7 @@ export const BRINSON_EFFECT_LABELS = Object.freeze({
   convertible_bond_industry_allocation_effect: '转债正股行业配置',
   convertible_bond_stock_selection_contribution: '转债正股选择',
   convertible_bond_other_excess_effect: '转债其他超额',
+  index_residual_effect: '指数补差',
   residual_effect: '残差（含基准桥接）',
 });
 
@@ -255,10 +269,7 @@ export function brinsonOption(
     animation: false,
     aria: {
       enabled: true,
-      description:
-        kind === 'nav'
-          ? `${fundName}的实际净值、持仓拟合、行业匹配组合与模型复合基准的单期归一净值对比，起点均为1。`
-          : '各已发布半年期的独立收益归因。贡献分项为正负堆叠柱，净和对应超额收益线，均以%展示。',
+      description: '各已发布半年期的独立收益归因。贡献分项为正负堆叠柱，净和对应超额收益线，均以%展示。',
     },
     textStyle: {
       color: ink,
@@ -277,10 +288,7 @@ export function brinsonOption(
       trigger: 'axis',
       confine: true,
       renderMode: 'richText',
-      valueFormatter: (v) =>
-        numeric(v) === null ? '—' : kind === 'nav'
-          ? Number(v).toFixed(4)
-          : `${Number(v).toFixed(2)}%`,
+      valueFormatter: (v) => numeric(v) === null ? '—' : Number(v).toFixed(2) + '%',
     },
     xAxis: {
       type: 'category',
@@ -290,10 +298,9 @@ export function brinsonOption(
     },
     yAxis: {
       type: 'value',
-      name: kind === 'nav' ? '' : '%',
-      scale: kind === 'nav',
+      name: '%',
       nameTextStyle: { color: ink },
-      axisLabel: { color: ink, ...(kind === 'nav' ? {} : { formatter: v => `${v}%` }) },
+      axisLabel: { color: ink, formatter: v => v + '%' },
       splitLine: { lineStyle: { color: grid, type: 'dashed' } },
     },
   };
@@ -305,12 +312,13 @@ export function brinsonOption(
       security_selection_effect: base.color[2], convertible_bond_industry_allocation_effect: base.color[3],
       convertible_bond_stock_selection_contribution: '#d80012', convertible_bond_other_excess_effect: '#ec8089',
       residual_effect: base.color[4],
+      index_residual_effect: '#7f7f7f',
     };
     return {
       ...base,
       aria: { enabled: true, description: linked
-        ? '连续区间的七项主动收益贡献，经过 Cariño 跨期链接；均以%展示。'
-        : `${fundName}所选半年期的七项原始主动收益贡献；均以%展示。` },
+        ? '连续区间的主动收益贡献，经过 Cariño 跨期链接；均以%展示。'
+        : `${fundName}所选半年期的原始主动收益贡献；均以%展示。` },
       grid: { left: 12, right: 28, top: 24, bottom: 32, containLabel: true },
       legend: undefined,
       tooltip: { ...base.tooltip, valueFormatter: v => numeric(v) === null ? '—' : `${Number(v).toFixed(3)}%` },
@@ -330,6 +338,7 @@ export function brinsonOption(
       ['股票行业配置', 'industry_allocation_effect'],
       ['股票选择', 'security_selection_effect'],
       ['转债选择合计', 'convertible_bond_selection_effect'],
+      ['指数补差', 'index_residual_effect'],
       ['残差', 'residual_effect'],
     ];
     return {
@@ -359,35 +368,7 @@ export function brinsonOption(
       ],
     };
   }
-  if (kind !== 'nav') throw new Error(`Unknown Brinson chart: ${kind}`);
-  const points = [...data].sort((a, b) =>
-    a.trade_date.localeCompare(b.trade_date),
-  );
-  const fields = [
-    ['实际净值', 'fund_nav_index', '#d80012'],
-    ['持仓拟合', 'fitted_nav_index', '#3274a1'],
-    ['行业匹配组合', 'industry_matched_nav_index', '#bd8d32'],
-    ['模型复合基准', 'benchmark_nav_index', dark ? '#b5b5b5' : '#757575'],
-  ];
-  return prepareOption({
-    ...base,
-    xAxis: {
-      ...base.xAxis,
-      data: points.map((p) => p.trade_date),
-      boundaryGap: false,
-      // Keep endpoint dates inside the canvas in both web and offline reports.
-      axisLabel: { ...base.xAxis.axisLabel, alignMinLabel: 'left', alignMaxLabel: 'right' },
-    },
-    series: fields.map(([name, field, color]) => ({
-      name,
-      type: 'line',
-      showSymbol: false,
-      connectNulls: false,
-      lineStyle: { width: 1.8, type: 'solid', color },
-      itemStyle: { color },
-      data: points.map((p) => numeric(p[field])),
-    })),
-  }, { dark, layout: 'preserve', dateLabels: 'preserve', colorMode: 'preserve' }).option;
+  throw new Error('Unknown Brinson chart: ' + kind);
 }
 
 export function renderBrinsonChart({

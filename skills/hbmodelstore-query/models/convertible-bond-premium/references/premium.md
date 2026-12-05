@@ -26,10 +26,21 @@
 
 ## 查询与绘图
 
-普通查询用 `get_convertible_premium_info`、`get_convertible_premium_history`；单日曲线用
-`get_convertible_premium_curve`，指定日期无结果时不自动回退。参数与限额以 MCP schema 为准。
+按本轮需求用 Skill 脚本请求对应 HTTP 路径：
 
-生成可切换区间的历史图时，先从 info 取得真实起止日期，再用 `start/end` 查询全部可用历史。
+| 需求 | 调用 |
+| --- | --- |
+| 最新百元溢价率与拟合曲线 | `GET /models/convertible-bond-premium/curve`，读取 `result.model_date` 和 `result.premium_100` |
+| 指定日结果 | `GET /models/convertible-bond-premium/curve?date=YYYY-MM-DD`，无结果时不自动回退 |
+| 指定区间历史 | `GET /models/convertible-bond-premium/history?start=YYYY-MM-DD&end=YYYY-MM-DD`，读取 `rows` |
+| 确认可查询起止日期 | `GET /models/convertible-bond-premium/info`，读取 `start_date`、`end_date` |
+
+参数与限额以 HTTP API 定义为准。`premium_100` 已是百分数数值，30 表示 30%。
+查询已有结果无需基金身份解析或本地运行模型；完整 HTTP 路径与响应结构按
+[API 查询指引](../../../references/mcp.md#代码中直接调用-http-api)读取。
+
+生成可切换区间的历史图时，先从 info 取得真实起止日期，再用 `start/end` 查询全部可用历史；
+超过单次查询上限时分段读取，按模型日期合并。
 默认显示近三年，近一年、全部在本地切换。仅查数时按用户区间查询，不强制全量。
 将完整历史响应保存为 `history.json`：
 

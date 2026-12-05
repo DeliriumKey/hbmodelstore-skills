@@ -34,6 +34,12 @@ def safe_json(value):
 def render(analysis):
     if analysis.get("schema") != SCHEMA:
         raise ValueError("--input must be the analysis JSON, not a raw API bundle")
+    # Existing saved analyses may carry daily paths. Do not embed them in new HTML.
+    analysis = {k: v for k, v in analysis.items() if k != "nav_enabled"}
+    analysis["segments"] = [
+        {k: v for k, v in segment.items() if k not in {"nav_paths", "nav_issues"}}
+        for segment in analysis["segments"]
+    ]
     return (
         """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">

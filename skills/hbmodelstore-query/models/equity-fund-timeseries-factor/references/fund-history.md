@@ -23,14 +23,14 @@ Alpha 中位数、第25至75分位区间及目标基金的分位数。分位数�
 
 ## 查询与绘图
 
-名称先用 `search_funds` 定位，再用 `resolve_fund` 取得初始代码。带 `!1` 等历史后缀时保留完整身份。
-调用 `get_equity_factor_history` 和 `get_equity_factor_alpha_peer_history`，使用同一初始代码和日期区间，
+名称先用 `GET /models/fund-reference/search` 定位，再用 `GET /models/fund-reference/resolve` 取得初始代码。带 `!1` 等历史后缀时保留完整身份。
+调用 `GET /models/equity-fund-timeseries-factor/history` 和 `GET /models/equity-fund-timeseries-factor/alpha-peer-history`，使用同一初始代码和日期区间，
 固定 `end`，按 `next_start` 续读。合并各页后，将 Alpha 同类响应放入历史响应的 `alpha_peer_history` 字段。
 同类历史由服务端预计算，直接读取即可。批量保存完整组件数据也可用查询脚本一次完成，随后使用同源绘图入口：
 
 ```bash
 python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/query.py" history \
-  --fund-code INITIAL_CODE --with-alpha-peers --output history.json
+  --fund-code INITIAL_CODE --with-alpha-peers --model-only --output history.json
 python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/visualize.py" \
   --input history.json --output alpha.html
 ```
@@ -42,7 +42,7 @@ python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/visualize.py" \
 PNG 导出选择 `[data-hb-chart="equity-performance"]` 或 `[data-hb-chart="equity-alpha-peer"]`，
 独立收益单图分别为 `equity-alpha_annual`、`equity-return_252`。
 
-最新四因子同类分位定位仍保留为独立绘图单元：取历史末日的 `get_equity_factor_comparison`，保存为
+最新四因子同类分位定位仍保留为独立绘图单元：取历史末日的 `GET /models/equity-fund-timeseries-factor/comparison`，保存为
 `comparison.json`，使用 `--chart style-position --comparison comparison.json` 单独绘制，不附加到 Alpha 组件。
 
 需要解释表现时读取[Alpha 表现解读](../analysis/fund-review.md)。已有完整结果可直接复用。

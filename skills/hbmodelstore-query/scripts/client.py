@@ -11,10 +11,10 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from public_data import api_url
+from public_data import api_url, service_origin
 from public_data import fetch_json as public_fetch_json
 
-ORIGIN = "https://api.delirium.com.cn"
+ORIGIN = service_origin("docs")
 MODELS_URL = api_url("/models")
 FUND_SEARCH_URL = api_url("/models/fund-reference/search")
 FUND_RESOLVE_URL = api_url("/models/fund-reference/resolve")
@@ -23,6 +23,7 @@ MODEL_DOC_URL = f"{ORIGIN}/llms.mdx/docs/models/{{model_key}}/content.md"
 DOCS_URL = f"{ORIGIN}/api/docs"
 DOC_PATH = re.compile(r"^/docs(?:/[a-zA-Z0-9_-]+)*$")
 DOC_SECTION = re.compile(r"^[a-z0-9][a-z0-9-]{0,95}$")
+OPERATION_ID = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,239}$")
 MODEL_KEY = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 FUND_CODE = re.compile(r"^[A-Z0-9]+(?:![0-9]+)?(?:\.OF)?$", re.IGNORECASE)
 
@@ -74,6 +75,9 @@ def main() -> int:
     )
     search_docs.add_argument("--query", required=True)
     search_docs.add_argument("--limit", type=int, default=8)
+    search_docs.add_argument("--kind", choices=["api", "document", "experiment"])
+    get_api = commands.add_parser("get-api", help="Read a complete HTTP API definition")
+    get_api.add_argument("--operation-id", required=True)
     get_doc = commands.add_parser("get-doc", help="Read one document or experiment section")
     get_doc.add_argument("--path", required=True)
     get_doc.add_argument("--section")
@@ -97,13 +101,18 @@ def main() -> int:
             parser.error("--section must be an experiment ID from search-docs or get-doc")
         if not 1 <= args.start_line <= 100000 or not 1 <= args.max_lines <= 400:
             parser.error("--start-line must be 1–100000; --max-lines must be 1–400")
+    if args.command == "get-api" and not OPERATION_ID.fullmatch(args.operation_id):
+        parser.error("--operation-id must be an API identifier returned by search-docs")
     try:
-        if args.command in {"list-docs", "search-docs", "get-doc"}:
+        if args.command in {"list-docs", "search-docs", "get-doc", "get-api"}:
             url = DOCS_URL
             if args.command == "search-docs":
-                url += "/search?" + urllib.parse.urlencode(
-                    {"query": args.query.strip(), "limit": args.limit}
-                )
+                params = {"query": args.query.strip(), "limit": args.limit}
+                if args.kind is not None:
+                    params["kind"] = args.kind
+                url += "/search?" + urllib.parse.urlencode(params)
+            elif args.command == "get-api":
+                url += "/operation?" + urllib.parse.urlencode({"operation_id": args.operation_id})
             elif args.command == "get-doc":
                 params = {
                     "path": args.path,

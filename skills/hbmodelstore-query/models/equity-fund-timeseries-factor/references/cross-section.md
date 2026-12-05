@@ -29,16 +29,16 @@
 
 ## 查询
 
-先用 `get_equity_factor_info` 取得真实可用日期、基金类型及各日样本量，再调用
-`get_equity_factor_cross_section`。省略日期时使用共同最新日；指定日期无结果不向前回退。
+先用 `GET /models/equity-fund-timeseries-factor/info` 取得真实可用日期、基金类型及各日样本量，再调用
+`GET /models/equity-fund-timeseries-factor/cross-section`。省略日期时使用共同最新日；指定日期无结果不向前回退。
 `q` 筛名称或代码，`total` 为筛选后总量，`has_more` 为真时增加 `offset` 继续读取。
-排序字段和分页上限以 MCP schema 为准。
+排序字段和分页上限以 HTTP API 定义为准。
 
 需要落盘单页结果时使用：
 
 ```bash
 python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/query.py" \
-  cross-section --category 普通股票型基金 --output cross-section.json
+  cross-section --category 普通股票型基金 --model-only --output cross-section.json
 ```
 
 导出保留单页及分页元数据，不伪装为完整截面。需要形成同类位置、比较结论或选择相似基金时，

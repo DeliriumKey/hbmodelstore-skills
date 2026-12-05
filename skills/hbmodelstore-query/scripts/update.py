@@ -16,9 +16,12 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 from zipfile import BadZipFile, ZipFile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from public_data import service_origin
+
 NAME = "hbmodelstore-query"
 RELEASE_LINE = "public-v1"
-DOWNLOAD_ROOT = "https://api.delirium.com.cn/docs/downloads/"
+DOWNLOAD_ROOT = service_origin("docs") + "/docs/downloads/"
 MANIFEST_URL = DOWNLOAD_ROOT + NAME + ".json"
 ZIP_URL = DOWNLOAD_ROOT + NAME + ".zip"
 MAX_ZIP_BYTES = 20 * 1024 * 1024

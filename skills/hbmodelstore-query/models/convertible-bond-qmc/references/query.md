@@ -1,11 +1,11 @@
 # 个券查询与导出
 
-先查 `get_convertible_qmc_dates`；默认最新完整截面，指定日期不回退。
+先查 `GET /models/convertible-bond-qmc/dates`；默认最新完整截面，指定日期不回退。
 截面默认20行、最多500行，`offset` 接续分页；按名称/代码 `q` 搜索，
 `bond_type` 为 `cb`/`eb`。代码保留 `.SH`/`.SZ`；裸码有歧义时使用完整代码。
 单券历史默认一年，`start`/`end` 最大3660自然日。
 
-字段与定价解释按 [模型入口](../MODEL.md) 读取构建文档的“结果解读”，参数以 MCP schema 为准。
+字段与定价解释按 [模型入口](../MODEL.md) 读取构建文档的“结果解读”，参数以 HTTP API 定义为准。
 价格单位为每100元面值的元数值；`*_pct` 直接加 `%`，`*_rate` 乘100后显示百分比。
 已公告强赎券的路径比例显示“—”，不与模拟概率混用。
 
@@ -16,10 +16,18 @@
 截面返回 `industry_frequency=previous_quarter_end` 和实际分类日期；
 尚未补映射或当时无分类的券返回空值，不用最新分类或另一版本倒填。
 
-生成截面网页时，使用 `limit=500`，沿用同一日期、分类版本和筛选参数接续 `offset`，直到取得 `total` 条。
-保留原响应对象，将各页 `rows` 按顺序合并并设 `offset=0`，保存为 `cross-section.json`；
+生成截面网页时统一使用根目录的取数入口，自动分页并固定模型日：
+
+```bash
+python3 "$SKILL_DIR/scripts/query.py" /models/convertible-bond-qmc/cross-section \\
+  --param limit=500 --all --output cross-section.json
+```
+
+内部版直接返回完整结果；外部版在 Windows 上自动读取同日 Wind Excel 行情，其他平台添加
+`--market-workbook /绝对路径/market.xlsx`。只需模型结果时使用 `--model-only`。
+接口与 Excel 的拼接由脚本完成，按证券代码和模型日匹配，不由 Agent 手工合表。
+详见[统一取数](../../../references/data-access.md)。已有完整快照直接复用。
 随后按[个券面板组件](pricing.md)或[行业截面面板组件](industry-snapshot.md)运行 `visualize.py`。
-完整 MCP 导出直接使用，不从聊天中截断的表格拼接。
 
 ## 分析表格
 

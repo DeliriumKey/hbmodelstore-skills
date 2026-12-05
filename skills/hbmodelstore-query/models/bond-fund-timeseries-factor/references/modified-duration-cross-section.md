@@ -11,7 +11,7 @@
 
 ## 输入与默认值
 
-调用 `get_duration_cross_section(model_date="2025-01-02")`；省略 `model_date` 时查询共同
+调用 `GET /models/bond-fund-timeseries-factor/modified-duration/cross-section?date=2025-01-02`；省略 `date` 时查询共同
 最新模型日，提供时必须精确匹配已发布模型日期。
 
 需要保存完整 JSON 文件时：

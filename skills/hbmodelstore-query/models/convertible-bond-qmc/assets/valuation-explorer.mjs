@@ -7,6 +7,14 @@ export const VALUATION_COLUMNS = [
   ['market_price', '市场价'], ['theoretical_price', '理论价'],
   ['market_vs_theoretical_pct', '理论溢价率'], ['remaining_years', '剩余期限（年）'],
 ];
+export const MODEL_VALUATION_COLUMNS = [
+  ...VALUATION_COLUMNS.filter(([key]) => !['conversion_value', 'pure_bond_value', 'parity_floor_premium', 'market_price', 'remaining_years'].includes(key)),
+  ['market_minus_theoretical', '估值价差'], ['remaining_years', '剩余期限（年）'],
+];
+export const LOCAL_MARKET_COLUMNS = ['market_price', 'conversion_value', 'pure_bond_value', 'parity_floor_premium'];
+export function needsLocalMarketValue(row, key) {
+  return LOCAL_MARKET_COLUMNS.includes(key) && (row[key] === undefined || row[key] === null);
+}
 export const INDUSTRY_COLUMNS = [
   ['label', '行业'], ['count', '只数'], ['parity_floor_premium', '平底溢价率中位数'], ['value', '市场价减理论价中位数（元）'],
 ];
@@ -82,7 +90,9 @@ export function valuationSnapshot(payload) {
       industry_key: mapped ? `${row.industry_standard}:${row.industry_code}` : 'unclassified',
       industry_name: mapped ? row.industry_name : '未分类', parity_floor_premium: parityFloorPremium(row), quintile: null };
   });
-  const valid = rows.filter(row => row.conversion_value > 0 && finite(row.parity_floor_premium))
+  const groupingAvailable = payload.market_data?.grouping_available
+    ?? payload.rows.every(row => Object.hasOwn(row, 'conversion_value') && Object.hasOwn(row, 'pure_bond_value'));
+  const valid = (groupingAvailable ? rows : []).filter(row => row.conversion_value > 0 && finite(row.parity_floor_premium))
     .sort((a, b) => a.parity_floor_premium - b.parity_floor_premium || a.bond_code.localeCompare(b.bond_code));
   // Equal-count groups: the first n % 5 groups get one extra bond.
   let offset = 0;
@@ -91,7 +101,7 @@ export function valuationSnapshot(payload) {
     valid.slice(offset, offset + count).forEach(row => { row.quintile = group.key; });
     offset += count;
   });
-  return { ...payload, industry_standard: standard, industry_as_of_date: quarter,
+  return { ...payload, industry_standard: standard, industry_as_of_date: quarter, grouping_available: groupingAvailable,
     rows, ungrouped: rows.length - valid.length,
     groups: QUINTILES.map(group => {
       const members = rows.filter(row => row.quintile === group.key);

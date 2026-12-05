@@ -25,11 +25,11 @@
 
 ## 查询与绘图
 
-名称通过 `search_funds` 定位初始份额。完整历史用 `get_equity_factor_history` 获取；背景取历史末日的分类，
-使用 `get_equity_factor_cross_section` 读取该日全部分页，合并后保留 `total`，`offset=0`、`has_more=false`。
-用 `get_equity_factor_exposure_peer_history` 指定 `frequency="daily"` 获取日频同类统计，`end` 固定为基金历史末日；中位数与分位数均读取预计算结果，每页最多5000个模型日，沿 `next_start` 续取至 `has_more=false`。
+名称通过 `GET /models/fund-reference/search` 定位初始份额。完整历史用 `GET /models/equity-fund-timeseries-factor/history` 获取；背景取历史末日的分类，
+使用 `GET /models/equity-fund-timeseries-factor/cross-section` 读取该日全部分页，合并后保留 `total`，`offset=0`、`has_more=false`。
+用 `GET /models/equity-fund-timeseries-factor/exposure-peer-history` 指定 `frequency="daily"` 获取日频同类统计，`end` 固定为基金历史末日；中位数与分位数均读取预计算结果，每页最多500个模型日，沿 `next_start` 续取至 `has_more=false`。
 一次返回六因子的 `median`、`percentile` 和 `sample_counts`，分位数口径为 `percentile_method="midrank"`。
-按日期对齐历史，不使用当前中位数作整段历史对照。接口通过统一 API/MCP 查询。
+按日期对齐历史，不使用当前中位数作整段历史对照。接口通过Skill 脚本直接调用 HTTP API 查询。
 不要用前200条或五只近邻替代完整同类。网页与离线输出都使用 `assets/style-map.mjs`。
 
 一次保存完整数据并生成 HTML：
@@ -46,7 +46,7 @@ python3 "$SKILL_DIR/models/equity-fund-timeseries-factor/scripts/visualize_style
 保持风格定位的比较背景一致；未指定展示区间时默认近三年。
 
 已有完整历史时给查询命令加 `--history history.json` 复用，不重复取数。
-也可将已有完整 MCP 响应按 `{"history": 历史响应, "cross_section": 完整同类响应, "peer_history": 完整日频同类统计响应}` 保存后直接绘图。
+也可将已有完整 API 响应按 `{"history": 历史响应, "cross_section": 完整同类响应, "peer_history": 完整日频同类统计响应}` 保存后直接绘图。
 不另行标准化坐标、裁掉极值或平滑轨迹。
 
 正文需要 PNG 时，按问题从同一 HTML 导出：定位图为 `[data-hb-chart="equity-style-map"]`，

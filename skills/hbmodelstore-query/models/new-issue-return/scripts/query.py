@@ -4,24 +4,21 @@
 import argparse
 import json
 import sys
-import urllib.parse
-import urllib.request
 from datetime import date
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
-from public_data import api_url, fetch_json
+from query import query_data
 
-BASE = api_url("/models/new-issue-return")
+BASE = "/models/new-issue-return"
 STARTS = {"hs": "2023-04-10", "bse": "2021-11-15", "reits": "2021-06-21"}
 
 
-def fetch(endpoint, params):
-    url = BASE + "/" + endpoint + "?" + urllib.parse.urlencode(params)
-    return fetch_json(url, timeout=45)
+def fetch(endpoint, params, **kwargs):
+    return query_data(BASE + "/" + endpoint, params, **kwargs)
 
 
-def export_tables(start=None, end=None):
+def export_tables(start=None, end=None, *, market_workbook=None, model_only=False, wind=None):
     info = fetch("info", {})
     tables = {}
     for market, beginning in STARTS.items():
@@ -30,7 +27,9 @@ def export_tables(start=None, end=None):
             params = {"start": start or beginning, "limit": 500, "offset": offset}
             if end:
                 params["end"] = end
-            page = fetch(market, params)
+            page = fetch(
+                market, params, market_workbook=market_workbook, model_only=model_only, wind=wind
+            )
             rows.extend(page["rows"])
             following = page["next_offset"]
             if following is None:
@@ -51,11 +50,16 @@ def main():
     parser.add_argument("--start", type=date.fromisoformat)
     parser.add_argument("--end", type=date.fromisoformat)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--market-workbook", type=Path)
+    parser.add_argument("--model-only", action="store_true")
     args = parser.parse_args()
     if args.start and args.end and args.start > args.end:
         parser.error("start must not exceed end")
     result = export_tables(
-        str(args.start) if args.start else None, str(args.end) if args.end else None
+        str(args.start) if args.start else None,
+        str(args.end) if args.end else None,
+        market_workbook=args.market_workbook,
+        model_only=args.model_only,
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(

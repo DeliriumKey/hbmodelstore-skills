@@ -15,7 +15,8 @@ from pathlib import Path
 
 from brinson_data import normalize_code
 from chart_assets import inline_chart_style
-from public_data import api_url, fetch_json, load_json, unwrap
+from public_data import api_url, load_json, unwrap
+from query import query_data
 
 BASE = api_url("/models/fund-brinson-attribution")
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,20 +30,33 @@ def source_note(start: str, end: str) -> str:
     return f"数据来源：好买基金研究中心，{label}：{interval}"
 
 
-def fetch(endpoint: str, **params: object) -> dict:
-    return fetch_json(
-        f"{BASE}/{endpoint}?{urllib.parse.urlencode(params)}", timeout=60
-    )
+def fetch(endpoint: str, *, market_workbook=None, model_only=False, **params: object) -> dict:
+    return query_data("/models/fund-brinson-attribution/" + endpoint, params,
+                      market_workbook=market_workbook, model_only=model_only)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--fund-code")
-    source.add_argument("--input", type=Path, help="Saved history/detail/nav bundle; offline")
+    source.add_argument("--input", type=Path, help="Saved Brinson source bundle; offline")
+    parser.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
+    parser.add_argument("--merge-to-2021", action="store_true")
+    parser.add_argument("--merge-hk", action="store_true")
     parser.add_argument("--period-end", type=date.fromisoformat)
+    parser.add_argument("--input-workbook", type=Path)
+    parser.add_argument("--model-only", action="store_true")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
+    if args.input and (args.industry_level != 1 or args.merge_to_2021 or args.merge_hk):
+        parser.error(
+            "Offline input already has a classification; retrieve a new snapshot to change it"
+        )
+    classification = dict(
+        industry_level=args.industry_level,
+        merge_to_2021=str(args.merge_to_2021).lower(),
+        merge_hk=str(args.merge_hk).lower(),
+    )
     data = load_json(args.input) if args.input else None
     code = normalize_code(args.fund_code) if args.fund_code else None
     history = data["history"] if data else fetch("history", fund_code=code, limit=40)
@@ -56,15 +70,12 @@ def main() -> None:
     code = history[-1]["fund_code"]
     if data:
         detail = unwrap(data["details"][end] if "details" in data else data["detail"])
-        nav = unwrap(data["nav"][end] if end in data["nav"] else data["nav"])
         if detail["period"]["period_end"] != end or detail["period"]["fund_code"] != code:
             parser.error("Saved detail does not match the selected fund and period")
-        if nav.get("fund_code") != code or nav.get("period_end", end) != end:
-            parser.error("Saved NAV does not match the selected fund and period")
     else:
-        detail = fetch("period", fund_code=code, period_end=end)
-        nav = fetch("nav-comparison", fund_code=code, period_end=end)
-    data = {"history": history, "detail": detail, "nav": nav}
+        detail = fetch("period", fund_code=code, period_end=end, **classification,
+                       market_workbook=args.input_workbook, model_only=args.model_only)
+    data = {"history": history, "detail": detail}
     title = f"{history[-1]['fund_name']}（{code}）Brinson归因"
     renderer = inline_chart_style((ROOT / "assets/brinson-renderer.mjs").read_text())
     single_renderer = (ROOT / "assets/single-period-renderer.mjs").read_text()
@@ -76,9 +87,6 @@ def main() -> None:
         .replace("</script", "<\\/script")
     )
     embedded = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    nav_start = nav["points"][0]["trade_date"] if nav["points"] else None
-    nav_end = nav["points"][-1]["trade_date"] if nav["points"] else None
-    nav_note = source_note(nav_start, nav_end) if nav_start else "该期没有净值点。"
     period_note = source_note(detail["period"]["period_start"], detail["period"]["period_end"])
     html = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -89,12 +97,11 @@ def main() -> None:
 {single_renderer}
 const data={embedded};
 renderBrinsonSinglePeriod({{echarts,root:document.querySelector('#single-period'),data,
-notes:{{period:{json.dumps(period_note, ensure_ascii=False)},
-nav:{json.dumps(nav_note, ensure_ascii=False)}}},
+notes:{{period:{json.dumps(period_note, ensure_ascii=False)}}},
 helpers:{{ASSETS,assetTableRows,assetWeightColorLimit,assetContributionColorLimit,
 formatContribution,formatPercent,holdingDisplayRow,holdingColumns,holdingIndustryOptions,
 filterHoldings,holdingColorLimits,sortHoldings,numeric,renderBrinsonChart,sortIndustries,
-weightCellBackground,industryColorLimits,returnCellBackground}}}});
+weightCellBackground,industryColorLimits,returnCellBackground,localDataPlaceholder}}}});
 </script></body></html>"""
     args.output_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{code}-{end}"

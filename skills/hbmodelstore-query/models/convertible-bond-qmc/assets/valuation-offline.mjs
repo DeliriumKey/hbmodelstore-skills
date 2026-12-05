@@ -5,6 +5,9 @@ export function mountValuationExplorer({ root, payload, balances, showDistributi
   const baseSnapshot = valuationSnapshot(payload);
   const snapshot = showDistribution && balances ? withValuationBalances(baseSnapshot, balances) : baseSnapshot;
   const industryView = view === 'industry';
+  if (!snapshot.grouping_available && initial.group && initial.group !== 'all') {
+    throw new Error('Q 分组需要完整同日行情；请补齐 Excel 后重试。');
+  }
   const state = { industry: '', q: '', bondType: '', sort: 'market_vs_theoretical_pct', descending: false, page: 1,
     ...valuationViewFilters(initial, industryView) };
   let industrySort = { sort: 'value', descending: true };
@@ -75,12 +78,13 @@ export function mountValuationExplorer({ root, payload, balances, showDistributi
     if (!history.length) { node('p', '本文件未附该券历史。', parent); return; }
     const historyPanel = node('div', '', parent), plot = node('div', '', parent);
     node('h3', '近一年估值', historyPanel);
-    let metric = 'price';
+    const hasMarketHistory = history.some(item => item.market_price != null);
+    let metric = hasMarketHistory ? 'price' : 'premium';
     const controls = node('div', '', historyPanel); controls.className = 'controls';
     const makeOption = (dark, width) => bondHistoryOption(history, dates.filter(date => date >= start && date <= snapshot.model_date), metric, dark, width);
     plot.style.height = '280px'; const historyChart = echarts.init(plot);
     const render = () => { historyChart.resize(); historyChart.setOption(makeOption(media.matches, historyChart.getWidth()), { notMerge: true }); };
-    select(controls, '历史指标', [['price', '市场价与理论价'], ['premium', '理论溢价率']], metric, value => { metric = value; render(); });
+    select(controls, '历史指标', [...(hasMarketHistory ? [['price', '市场价与理论价']] : []), ['premium', '理论溢价率']], metric, value => { metric = value; render(); });
     render(); const resize = new ResizeObserver(render); resize.observe(plot); media.addEventListener('change', render);
     charts.push(() => { resize.disconnect(); media.removeEventListener('change', render); historyChart.dispose(); });
     source(parent, history[0].model_date, history.at(-1).model_date);
@@ -91,7 +95,7 @@ export function mountValuationExplorer({ root, payload, balances, showDistributi
     node('span', snapshot.model_date, controls);
     const update = patch => { Object.assign(state, patch, { page: 1 }); paint(); };
     select(controls, '券类型', [['', '全部券'], ['cb', '可转债'], ['eb', '可交债']], state.bondType, value => update({ bondType: value, industry: '' }));
-    if (!industryView) {
+    if (!industryView && snapshot.grouping_available) {
       const panel = node('div'); panel.className = 'valuation-group-panel';
       node('span', '平底溢价率组', panel).className = 'valuation-group-label';
       const buttons = node('div', '', panel); buttons.className = 'valuation-groups';
