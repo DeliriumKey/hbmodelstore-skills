@@ -41,8 +41,8 @@ def parser() -> argparse.ArgumentParser:
     history.add_argument("--fund-code", required=True)
     history.add_argument("--limit", type=int, choices=range(1, 41), default=40)
     for target in [history]:
-        target.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
-        target.add_argument("--merge-to-2021", action="store_true")
+        target.add_argument("--industry-level", type=int, choices=[1, 2, 3], default=1)
+        target.add_argument("--merge-to-2021", action=argparse.BooleanOptionalAction, default=None)
         target.add_argument("--merge-hk", action="store_true")
     search = commands.add_parser("search")
     search.add_argument("--query", required=True)
@@ -53,11 +53,12 @@ def parser() -> argparse.ArgumentParser:
         command.add_argument("--period-end", required=True, type=date.fromisoformat)
         command.add_argument("--input-workbook", type=Path)
         command.add_argument("--model-only", action="store_true")
-        command.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
-        command.add_argument("--merge-to-2021", action="store_true")
+        command.add_argument("--industry-level", type=int, choices=[1, 2, 3], default=1)
+        command.add_argument("--merge-to-2021", action=argparse.BooleanOptionalAction, default=None)
         command.add_argument("--merge-hk", action="store_true")
     mapping = commands.add_parser("industry-mapping")
     mapping.add_argument("--table", choices=["history", "market"], default="market")
+    mapping.add_argument("--industry-level", type=int, choices=[1, 2, 3])
     mapping.add_argument("--stock-code")
     mapping.add_argument("--report-date", type=date.fromisoformat)
     mapping.add_argument("--limit", type=int, choices=range(1, 1001), default=1000)
@@ -83,7 +84,7 @@ def main() -> int:
     parameters: dict[str, object] = {"fund_code": args.fund_code.strip()}
     parameters.update(
         industry_level=args.industry_level,
-        merge_to_2021=str(args.merge_to_2021).lower(),
+        merge_to_2021=str(args.merge_to_2021 is not False).lower(),
         merge_hk=str(args.merge_hk).lower(),
     )
     if args.command == "history":
@@ -93,7 +94,7 @@ def main() -> int:
     if args.command == "industry-holdings":
         parameters.update(
             industry_level=args.industry_level,
-            merge_to_2021=str(args.merge_to_2021).lower(),
+            merge_to_2021=str(args.merge_to_2021 is not False).lower(),
             merge_hk=str(args.merge_hk).lower(),
         )
         return request(

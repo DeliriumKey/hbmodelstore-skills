@@ -3,8 +3,6 @@
 用户说“更新 hbmodelstore-query”即可执行；只问是否有新版时仅检查，不覆盖文件。
 `SKILL_DIR` 是正在使用的这份 Skill 的绝对目录，不猜测用户使用哪种 Harness。
 
-只查更新历史用 MCP `get_doc(path="/docs/changelog")`。
-
 ```bash
 # 只检查当前版与官网最新版
 python3 "$SKILL_DIR/scripts/update.py" --check

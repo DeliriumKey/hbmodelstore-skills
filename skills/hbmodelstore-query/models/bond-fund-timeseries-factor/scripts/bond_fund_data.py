@@ -17,6 +17,19 @@ from query import query_data as query_data
 
 DEFAULT_ALPHA_URL = api_url("/models/bond-fund-timeseries-factor/alpha")
 FUND_CODE = re.compile(r"^[0-9]{6}\.OF$")
+ALPHA_FUND_TYPES = {"short-term": "短期纯债型基金", "long-term": "中长期纯债型基金"}
+
+
+def select_alpha_fund_type(payload, fund_type):
+    if fund_type is None:
+        return payload
+    return {
+        **payload,
+        "rows": [row for row in payload["rows"]
+                 if row.get("fund_invest_type") == ALPHA_FUND_TYPES[fund_type]],
+    }
+
+
 ALPHA_SAMPLE_TYPES = frozenset(("信用债基金", "利率债基金"))
 ALPHA_HISTORY_NUMERIC_FIELDS = (
     "alpha_daily",

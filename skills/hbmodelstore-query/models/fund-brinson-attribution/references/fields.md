@@ -27,9 +27,15 @@
 | `convertible_bond_industry_allocation_effect` | 转债正股行业配置 |
 | `convertible_bond_stock_selection_contribution` | 转债正股选择；注意不是下方 `selection_effect` |
 | `convertible_bond_other_excess_effect` | 转债其他超额 |
+| `index_residual_effect` | A股、港股的补差权重乘公布指数与成分篮子的收益差，独立列示，不计入选股贡献 |
 | `residual_effect` | 最终残差 = `fit_residual + benchmark_bridge` |
 
-以上四资产配置、股票两项、转债三项和最终残差共 **7 项**闭合到 `active_return`。
+以上四资产配置、股票两项、转债三项、指数补差和最终残差共 **8 项**闭合到 `active_return`。
+
+有效证券使用披露原权重，各资产披露仓位与有效证券权重之差使用对应大类指数，差额保留正负号。
+股票缺少收益或转债缺少完整收益路径时，其权重进入大类指数补差，不生成虚构持仓。
+转债指数补差本身不产生相对转债指数的选券超额；A股、港股公布指数与行业成分篮子的差异单列
+`index_residual_effect`。它随组合补差权重变化；`benchmark_bridge` 随基准权重变化，两者不混用。
 
 - `convertible_bond_allocation_effect / pure_bond_allocation_effect` 是配置合计的子项，不额外加。
 - `convertible_bond_selection_effect` 是转债行业、正股选择、其他超额的**合计**，不能再与三项相加。
@@ -54,12 +60,12 @@
   是兼容的绝对贡献诊断，不能混入上述超额分解。
 
 不同层次是同一笔收益的展开，不能相互叠加。`actual_return_contribution` 是绝对收益贡献，
-不能当作相对基准的贡献加入上述 7 项。未披露语义的额外字段不凭名称作解释。
+不能当作相对基准的贡献加入上述 8 项。未披露语义的额外字段不凭名称作解释。
 
 ## 跨期派生字段
 
 - `segments[].residual_breakdown` 单列已链接的 `fit_residual`（主动调仓）和
-  `benchmark_bridge`（基准桥接），两者合计为原七项中的残差。
+  `benchmark_bridge`（基准桥接），两者合计为残差。
   `effect_stability` 为这两项各自统计正、负、零贡献期数；原 `residual_effect` 的统计仍指含桥接的最终残差。
 - 行业：`average_portfolio_weight / average_benchmark_weight` 的分母依 `weight_basis`：
   原市场视图为市场内权重，A/H合并视图为基金净值权重，再对相应半年期取平均；
@@ -68,7 +74,8 @@
 - 股票：按 `market_code + security_code` 合并；`industry_name / industry_standard /
   industry_code` 取区间内最新披露分类，`industry_period_end` 记录该分类所属报告期。
   `cumulative_holding_weight` 为各期期初披露权重之和，`average_period_holding_weight` 除以全部
-  半年期数，`observed_periods` 为纳入归因的出现期数。原始各期明细保留各期行业。
+  半年期数；`average_holding_period_weight` 除以纳入归因的持有期数。
+  `observed_periods / total_periods` 分别记录持有期数和全部半年期数。原始各期明细保留各期行业。
 
 ## 仓位与覆盖
 

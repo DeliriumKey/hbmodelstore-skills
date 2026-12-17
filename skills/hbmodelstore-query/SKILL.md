@@ -61,7 +61,7 @@ description: 好买基金公开模型数据的查询与分析入口。仅在用�
 | 查询含权基金 252 日 Alpha、显式因子暴露，比较同类基金 | [含权基金多因子](./models/equity-fund-timeseries-factor/MODEL.md) |
 | 复盘基金的单期或跨期收益来源、贡献下钻，包含A股、港股、转债和纯债资产 | [Brinson](./models/fund-brinson-attribution/MODEL.md) |
 | 查询转债市场百元溢价率、拟合曲线、历史估值位置与931078指数20日动量 | [百元溢价率与指数动量](./models/convertible-bond-premium/MODEL.md) |
-| 查询个券理论定价、行业估值截面与走势、市场理论溢价率与指数期权校准波动率 | [拟蒙特卡洛定价](./models/convertible-bond-qmc/MODEL.md) |
+| 查询个券理论定价、行业与市场估值、指数期权校准波动率，比较拟蒙特卡洛、双低与等权择券回测 | [拟蒙特卡洛定价](./models/convertible-bond-qmc/MODEL.md) |
 | 测算沪深、北交所与 REITs 打新收益；分析沪深与北交所的收益变化和持续性 | [打新收益测算模型](./models/new-issue-return/MODEL.md) |
 
 `SKILL_DIR` 指当前这份 `SKILL.md` 所在的绝对目录。

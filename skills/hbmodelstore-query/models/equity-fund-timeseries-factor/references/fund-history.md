@@ -25,7 +25,7 @@ Alpha 中位数、第25至75分位区间及目标基金的分位数。分位数�
 
 名称先用 `GET /models/fund-reference/search` 定位，再用 `GET /models/fund-reference/resolve` 取得初始代码。带 `!1` 等历史后缀时保留完整身份。
 调用 `GET /models/equity-fund-timeseries-factor/history` 和 `GET /models/equity-fund-timeseries-factor/alpha-peer-history`，使用同一初始代码和日期区间，
-固定 `end`，按 `next_start` 续读。合并各页后，将 Alpha 同类响应放入历史响应的 `alpha_peer_history` 字段。
+每页最多取 5000 个模型日，固定 `end`，按 `next_start` 续读。合并各页后，将 Alpha 同类响应放入历史响应的 `alpha_peer_history` 字段。
 同类历史由服务端预计算，直接读取即可。批量保存完整组件数据也可用查询脚本一次完成，随后使用同源绘图入口：
 
 ```bash

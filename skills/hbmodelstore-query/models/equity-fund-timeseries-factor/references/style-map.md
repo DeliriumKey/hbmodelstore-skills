@@ -27,7 +27,7 @@
 
 名称通过 `GET /models/fund-reference/search` 定位初始份额。完整历史用 `GET /models/equity-fund-timeseries-factor/history` 获取；背景取历史末日的分类，
 使用 `GET /models/equity-fund-timeseries-factor/cross-section` 读取该日全部分页，合并后保留 `total`，`offset=0`、`has_more=false`。
-用 `GET /models/equity-fund-timeseries-factor/exposure-peer-history` 指定 `frequency="daily"` 获取日频同类统计，`end` 固定为基金历史末日；中位数与分位数均读取预计算结果，每页最多500个模型日，沿 `next_start` 续取至 `has_more=false`。
+用 `GET /models/equity-fund-timeseries-factor/exposure-peer-history` 指定 `frequency="daily"` 获取日频同类统计，`end` 固定为基金历史末日；中位数与分位数均读取预计算结果，每页最多 5000 个模型日，沿 `next_start` 续取至 `has_more=false`。
 一次返回六因子的 `median`、`percentile` 和 `sample_counts`，分位数口径为 `percentile_method="midrank"`。
 按日期对齐历史，不使用当前中位数作整段历史对照。接口通过Skill 脚本直接调用 HTTP API 查询。
 不要用前200条或五只近邻替代完整同类。网页与离线输出都使用 `assets/style-map.mjs`。

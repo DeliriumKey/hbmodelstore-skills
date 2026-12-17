@@ -26,8 +26,26 @@
 | 把择券Q组等同于估值页Q组 | 这里按平价分组，估值页按平底溢价率分组，样本筛选也不同 |
 | 用净值结果解释每笔交易的现实成交能力 | 回测采用统一费用和成交规则，实际容量需结合委托规模、盘口与市场冲击另行评估 |
 
-## 调用状态
+## 查询回测结果
 
 网站面板读取后端每日延续的组合账户，支持已有的区间、分组和选券比例。定价完成后更新净值，保留原始调仓节奏、持仓、现金和应收票息；研究文档中的历史实验仍使用固定快照。
 
-目前尚无可分发的 Skill 绘图入口；本 Reference 用于解释面板。组合账户由后端维护，不由 Agent 将当前个券截面拼成历史回测。
+需要回测明细时，查询 `GET /models/convertible-bond-qmc/strategy`，参数与结果字段见文档 MCP 的接口说明。图表在手册的择券表现面板查看，Skill 暂无独立绘图命令。回测使用后端保存的历史组合及交易记录。
+
+先读回测清单。网页默认使用完整区间（`start_name=full`），按平价分五组（`groups=5`），再合并各组（`tier=combined`）。在清单的 `rows` 中按这三个条件匹配，读取累计收益、年化收益和最大回撤。
+
+- 拟蒙特卡洛（`baseline`）与双低（`double_low`）使用所选比例，默认每组取前 20%（`pct=20`）。
+- 同券池等权（`equal_weight`）持有全部合格转债，清单中始终取 `pct=100`。
+
+```bash
+python3 "$SKILL_DIR/scripts/query.py" /models/convertible-bond-qmc/strategy --output manifest.json
+```
+
+查询净值序列时，一次请求就会返回三种组合。使用所选比例和清单中的 `publication_id`，让曲线与汇总表对应同一次发布。
+
+```bash
+PUBLICATION_ID=$(python3 -c 'import json; print(json.load(open("manifest.json", encoding="utf-8"))["publication_id"])')
+python3 "$SKILL_DIR/scripts/query.py" /models/convertible-bond-qmc/strategy --param start=full --param groups=5 --param tier=combined --param pct=20 --param publication_id="$PUBLICATION_ID" --output series.json
+```
+
+若服务已撤下该次发布，重新读取清单和曲线。使用已保存的历史快照时，按文件内的起止日期说明区间。旧快照可能没有发布编号，复核时使用同批保存的清单和曲线。

@@ -13,6 +13,7 @@ from html import escape
 from pathlib import Path
 
 from bond_fund_data import (
+    ALPHA_FUND_TYPES,
     ApiRequestError,
     fetch_alpha_history,
     fetch_json,
@@ -20,6 +21,7 @@ from bond_fund_data import (
     load_alpha_history,
     query_data,
     response_error,
+    select_alpha_fund_type,
 )
 from chart_assets import inline_chart_style
 from public_data import api_url, load_json, single_series
@@ -812,6 +814,7 @@ def parser() -> argparse.ArgumentParser:
         help="create an interactive Alpha cross-section ranking table",
     )
     alpha_cross_section.add_argument("--date", type=iso_date)
+    alpha_cross_section.add_argument("--fund-invest-type", choices=tuple(ALPHA_FUND_TYPES))
     alpha_cross_section.add_argument(
         "--sample-type",
         choices=tuple(ALPHA_SAMPLE_TYPES),
@@ -910,6 +913,13 @@ def main() -> int:
                 sample_type=args.sample_type,
                 duration_bucket=args.duration_bucket,
             )
+            payload = select_alpha_fund_type(payload, args.fund_invest_type)
+            if args.input:
+                payload = {**payload, "rows": [
+                    row for row in payload["rows"]
+                    if (not args.sample_type or row.get("sample_type") == ALPHA_SAMPLE_TYPES[args.sample_type])
+                    and (not args.duration_bucket or row.get("duration_bucket") == args.duration_bucket)
+                ]}
             html = render_alpha_cross_section_document(
                 payload,
                 alpha_weight=args.alpha_weight,

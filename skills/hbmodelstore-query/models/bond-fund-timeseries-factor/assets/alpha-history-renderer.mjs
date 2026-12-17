@@ -140,7 +140,7 @@ export function renderAlphaHistoryCharts({
         if (!point) return '';
         return [
           `<strong>${point.model_date}</strong>`,
-          `${point.sample_type} · Q${point.duration_bucket}`,
+          [point.fund_invest_type, point.sample_type, `Q${point.duration_bucket}`].filter(Boolean).join(' · '),
           `240日 Alpha：${((numeric(point.alpha_daily) ?? 0) * 10_000).toFixed(2)} bp/日`,
           `60日残差：${((numeric(point.recent_residual_mean_60) ?? 0) * 10_000).toFixed(2)} bp/日`,
           `240日排名：${((numeric(point.alpha_rank) ?? 0) * 100).toFixed(1)}%`,

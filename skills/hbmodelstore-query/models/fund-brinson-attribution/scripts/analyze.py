@@ -699,8 +699,8 @@ def parser():
     source.add_argument("--input", type=Path, help="offline raw bundle; makes no network requests")
     source.add_argument("--history-json", type=Path, help="complete get_brinson_history export")
     result.add_argument("--details-json", type=Path, help="complete get_brinson_periods export")
-    result.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
-    result.add_argument("--merge-to-2021", action="store_true")
+    result.add_argument("--industry-level", type=int, choices=[1, 2, 3], default=1)
+    result.add_argument("--merge-to-2021", action=argparse.BooleanOptionalAction, default=None)
     result.add_argument("--merge-hk", action="store_true")
     result.add_argument("--input-workbook", type=Path)
     result.add_argument("--model-only", action="store_true")
@@ -716,7 +716,7 @@ def main():
     cli = parser()
     args = cli.parse_args()
     if (args.input or args.history_json) and (
-        args.industry_level != 1 or args.merge_to_2021 or args.merge_hk
+        args.industry_level != 1 or args.merge_to_2021 is not None or args.merge_hk
     ):
         cli.error(
             "Offline input already has a classification; retrieve a new snapshot to change it"
@@ -750,7 +750,7 @@ def main():
                 industry_level=args.industry_level,
                 market_workbook=args.input_workbook,
                 model_only=args.model_only,
-                merge_to_2021=args.merge_to_2021,
+                merge_to_2021=args.merge_to_2021 is not False,
                 merge_hk=args.merge_hk,
             )
         analysis = build_analysis(bundle, start, end)

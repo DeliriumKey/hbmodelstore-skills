@@ -40,26 +40,26 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--fund-code")
     source.add_argument("--input", type=Path, help="Saved Brinson source bundle; offline")
-    parser.add_argument("--industry-level", type=int, choices=[1, 2], default=1)
-    parser.add_argument("--merge-to-2021", action="store_true")
+    parser.add_argument("--industry-level", type=int, choices=[1, 2, 3], default=1)
+    parser.add_argument("--merge-to-2021", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--merge-hk", action="store_true")
     parser.add_argument("--period-end", type=date.fromisoformat)
     parser.add_argument("--input-workbook", type=Path)
     parser.add_argument("--model-only", action="store_true")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
-    if args.input and (args.industry_level != 1 or args.merge_to_2021 or args.merge_hk):
+    if args.input and (args.industry_level != 1 or args.merge_to_2021 is not None or args.merge_hk):
         parser.error(
             "Offline input already has a classification; retrieve a new snapshot to change it"
         )
     classification = dict(
         industry_level=args.industry_level,
-        merge_to_2021=str(args.merge_to_2021).lower(),
+        merge_to_2021=str(args.merge_to_2021 is not False).lower(),
         merge_hk=str(args.merge_hk).lower(),
     )
     data = load_json(args.input) if args.input else None
     code = normalize_code(args.fund_code) if args.fund_code else None
-    history = data["history"] if data else fetch("history", fund_code=code, limit=40)
+    history = data["history"] if data else fetch("history", fund_code=code, limit=40, **classification)
     history = history if isinstance(history, list) else unwrap(history)["rows"]
     if not history:
         parser.exit(1, "该基金暂无已发布结果；未生成图表。\n")

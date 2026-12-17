@@ -49,6 +49,23 @@
       ]
     },
     {
+      "id": "convertible-qmc-selection",
+      "model_key": "convertible-bond-qmc",
+      "title": "拟蒙特卡洛择券表现",
+      "summary": "比较同一转债样本中拟蒙特卡洛、双低和等权组合的历史收益与回撤。",
+      "reference": "models/convertible-bond-qmc/references/selection-strategy.md",
+      "status": "published",
+      "web_preview": {
+        "route": "/docs/models/convertible-bond-valuation/selection-strategy",
+        "prompt_example": "$hbmodelstore-query 比较转债拟蒙特卡洛择券、双低和同券池等权组合的收益与最大回撤。"
+      },
+      "visualization": null,
+      "boundary": "查询已发布的回测结果。图表在网页面板查看，历史实验使用独立的固定快照。",
+      "data_queries": [
+        "/models/convertible-bond-qmc/strategy"
+      ]
+    },
+    {
       "id": "convertible-qmc-industry",
       "model_key": "convertible-bond-qmc",
       "title": "行业拟蒙特卡洛估值",
@@ -98,7 +115,7 @@
       "title": "市场因子表现",
       "summary": "比较市场、规模、价值、动量、信用债和转债因子的累计表现与区间收益。",
       "reference": "models/equity-fund-timeseries-factor/references/factor-returns.md",
-      "status": "local-development",
+      "status": "published",
       "web_preview": {
         "route": "/docs/models/equity-fund-timeseries-factor/factor-returns",
         "prompt_example": "使用 hbmodelstore，看看最近哪些市场因子表现比较好，再对比一下历史走势。"
@@ -306,7 +323,7 @@
         "prompt_example": "$hbmodelstore-query 查询东吴移动互联A最新已发布单期的收益归因，展开行业与持仓贡献。"
       },
       "visualization": {
-        "command": "visualize.py --input snapshot.json",
+        "command": "visualize.py --input snapshot.json --output-dir brinson-preview",
         "renderer": "models/fund-brinson-attribution/assets/brinson-renderer.mjs"
       },
       "boundary": "归因使用期初完整持仓静态复盘，残差不等于纯交易能力。",
@@ -326,7 +343,9 @@
       "visualization": null,
       "boundary": "只发布质量门槛通过的结果，被剔除持仓保留原因而不伪装为零持仓。",
       "data_queries": [
-        "/models/fund-brinson-attribution/period"
+        "/models/fund-brinson-attribution/period",
+        "/models/fund-brinson-attribution/industry-holdings",
+        "/models/fund-brinson-attribution/industry-mapping"
       ]
     },
     {
@@ -360,7 +379,8 @@
       },
       "boundary": "估计结果描述净值层面的风险敏感度，不代表逐券真实持仓。",
       "data_queries": [
-        "/models/bond-fund-timeseries-factor/modified-duration/history"
+        "/models/bond-fund-timeseries-factor/modified-duration/history",
+        "/models/bond-fund-timeseries-factor/funds/search"
       ]
     },
     {

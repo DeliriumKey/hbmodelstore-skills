@@ -10,10 +10,21 @@ import {pairedComparison, pairedComparisonLayout} from '../../../assets/charts/p
 
 `models/bond-fund-timeseries-factor/assets/duration-mae-renderer.mjs` 是久期验证配对点图的适配器，输入 `{source: {metadata, rows}}`。它使用原始 MAE、样本数与参照值；缺失参照不补零。
 
-现有 Python 绘图命令照常使用，无需新增依赖。需要共用的 HTML/SVG/PNG 导出入口时，在本包安装运行依赖：
+已有的 Python 绘图命令照常使用。需要用 Node 导出图片时，先执行以下检查。`export-inline.mjs --list` 也会加载这些依赖。
+
+```bash
+npm ls --prefix "$SKILL_DIR/assets/charts" --depth=0 echarts esbuild playwright
+```
+
+若报告缺少依赖或版本不匹配，在当前 Skill 的绘图目录执行 `npm ci`，再运行检查。依赖已齐全时直接使用导出命令。
 
 ```bash
 npm ci --prefix "$SKILL_DIR/assets/charts"
+```
+
+按绘图模块生成图形的命令如下。
+
+```bash
 node "$SKILL_DIR/assets/charts/render.mjs" \
   --module "$SKILL_DIR/assets/charts/from-spec.mjs" \
   --input /path/input.json --output /path/chart

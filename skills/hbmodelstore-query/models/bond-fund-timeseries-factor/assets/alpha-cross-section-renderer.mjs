@@ -84,6 +84,15 @@ export function renderAlphaCrossSectionTable({
 }) {
   if (!root) throw new Error('an Alpha cross-section root is required');
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
+  const fundTypes = [...new Set(rows.map(row => row.fund_invest_type).filter(Boolean))].sort();
+  const branches = [...new Set(rows.map(row => row.sample_type).filter(Boolean))].sort();
+  const buckets = [...new Set(rows.map(row => row.duration_bucket).filter(Boolean))].sort();
+  function selector(key, title, values, prefix = '') {
+    if (values.length === 0) return '';
+    if (values.length === 1) return `<span>${prefix}${escapeHtml(values[0])}</span>`;
+    return `<select aria-label="${title}" data-alpha-${key}>${values.map(value =>
+      `<option value="${escapeHtml(value)}">${prefix}${escapeHtml(value)}</option>`).join('')}</select>`;
+  }
   let alphaWeight = ALPHA_WEIGHT_STEPS.includes(initialAlphaWeight)
     ? initialAlphaWeight
     : 0.75;
@@ -93,6 +102,11 @@ export function renderAlphaCrossSectionTable({
   let query = '';
 
   root.innerHTML = `
+    <div class="table-toolbar">
+      ${selector('type', '基金二级分类', fundTypes)}
+      ${selector('branch', '基金分支', branches)}
+      ${selector('bucket', '久期组', buckets, 'Q')}
+    </div>
     <div class="alpha-ranking-controls">
       <div class="alpha-ranking-weight-head">
         <span>组合权重</span>
@@ -128,11 +142,24 @@ export function renderAlphaCrossSectionTable({
     throw new Error('unable to initialize Alpha cross-section table');
   }
 
+  const type = root.querySelector('[data-alpha-type]');
+  const branch = root.querySelector('[data-alpha-branch]');
+  const bucket = root.querySelector('[data-alpha-bucket]');
+  for (const control of [type, branch, bucket]) {
+    control?.addEventListener('change', () => {
+      page = 1;
+      render();
+    });
+  }
   function render() {
     slider.value = String(alphaWeight * 100);
     weightLabel.textContent = `240 日 ${Math.round(alphaWeight * 100)}% · 60 日 ${Math.round((1 - alphaWeight) * 100)}%`;
     slider.setAttribute('aria-valuetext', weightLabel.textContent);
-    const ranked = filterAlphaRows(rankAlphaRows(rows, { alphaWeight, sortKey, direction }), query);
+    const peers = rows.filter(row =>
+      (!type || type.value === row.fund_invest_type) &&
+      (!branch || branch.value === row.sample_type) &&
+      (!bucket || bucket.value === String(row.duration_bucket)));
+    const ranked = filterAlphaRows(rankAlphaRows(peers, { alphaWeight, sortKey, direction }), query);
     const pageCount = Math.max(1, Math.ceil(ranked.length / pageSize));
     page = Math.min(page, pageCount);
     const visible = ranked.slice((page - 1) * pageSize, page * pageSize);

@@ -38,35 +38,41 @@ def export_history(code, start=None, end=None, **inputs):
     raise ValueError("History exceeds export limit; narrow the date range")
 
 
+def _daily_peers(history, *, alpha):
+    # The API reads each HTTP page in bounded batches in one database snapshot.
+    first, last = history["rows"][0], history["rows"][-1]
+    endpoint = "alpha-peer-history" if alpha else "exposure-peer-history"
+    params = {"fund_code": history["fund_code"], "end": last["model_date"], "limit": 5000}
+    if not alpha:
+        params["frequency"] = "daily"
+    start = first["model_date"]
+    rows = []
+    for _ in range(20):
+        page = fetch(endpoint, {**params, "start": start})
+        if page.get("fund_code") != params["fund_code"] or (
+            not alpha and page.get("frequency") != "daily"
+        ):
+            raise ValueError("Unexpected fund or frequency in peer history")
+        rows.extend(page["rows"])
+        if not page.get("has_more"):
+            if len(rows) != len(history["rows"]) or any(
+                r["model_date"] != h["model_date"]
+                or (alpha and r["alpha_annual"] != h["alpha_annual"])
+                for r, h in zip(rows, history["rows"], strict=True)
+            ):
+                raise ValueError("Fund/peer history changed or is incomplete; retry query")
+            return {**page, "rows": rows}
+        following = page.get("next_start")
+        if not following or not start < following <= params["end"]:
+            raise ValueError("Invalid peer history pagination cursor")
+        start = following
+    raise ValueError("Peer history exceeds export limit")
+
+
 def export_alpha_peers(history):
     if not history["rows"]:
         return history
-    start = history["rows"][0]["model_date"]
-    rows = []
-    for _ in range(20):
-        peers = fetch(
-            "alpha-peer-history",
-            {
-                "fund_code": history["fund_code"],
-                "start": start,
-                "end": history["rows"][-1]["model_date"],
-                "limit": 500,
-            },
-        )
-        if peers.get("fund_code") != history["fund_code"]:
-            raise ValueError("Unexpected identity in Alpha peer history")
-        rows.extend(peers["rows"])
-        if not peers.get("has_more"):
-            if [(r["model_date"], r["alpha_annual"]) for r in rows] != [
-                (r["model_date"], r["alpha_annual"]) for r in history["rows"]
-            ]:
-                raise ValueError("Fund/Alpha peer history changed or is incomplete; retry query")
-            return {**history, "alpha_peer_history": {**peers, "rows": rows}}
-        following = peers.get("next_start")
-        if not following or following <= start:
-            raise ValueError("Invalid Alpha peer pagination cursor")
-        start = following
-    raise ValueError("Alpha peer history exceeds export limit")
+    return {**history, "alpha_peer_history": _daily_peers(history, alpha=True)}
 
 
 def export_style_map(code, end=None, history=None):
@@ -111,38 +117,11 @@ def export_style_map(code, end=None, history=None):
     rows = [row for p in pages for row in p["rows"]]
     if len(rows) != first["total"] or len({r["code"] for r in rows}) != len(rows):
         raise ValueError("Incomplete or duplicated category snapshot")
-    peer_rows = []
-    start = history["rows"][0]["model_date"]
-    for _ in range(20):
-        result = fetch(
-            "exposure-peer-history",
-            {
-                "fund_code": normalized,
-                "start": start,
-                "end": latest["model_date"],
-                "frequency": "daily",
-                "limit": 500,
-            },
-        )
-        if result.get("fund_code") != normalized or result.get("frequency") != "daily":
-            raise ValueError("Unexpected fund or frequency in peer history")
-        peer_rows.extend(result["rows"])
-        if not result.get("has_more"):
-            break
-        following = result.get("next_start")
-        if not following or following <= start:
-            raise ValueError("Invalid peer history pagination cursor")
-        start = following
-    else:
-        raise ValueError("Peer history exceeds export limit")
-    if len(peer_rows) != len(history["rows"]):
-        raise ValueError("Fund/peer history changed or is incomplete")
-    peer_history = {**result, "rows": peer_rows}
     return {
         "model_key": "equity-fund-timeseries-factor",
         "history": history,
         "cross_section": {**first, "rows": rows, "has_more": False},
-        "peer_history": peer_history,
+        "peer_history": _daily_peers(history, alpha=False),
     }
 
 

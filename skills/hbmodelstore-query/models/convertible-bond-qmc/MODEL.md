@@ -14,10 +14,9 @@
 | 看指定行业或全行业的估值历史走势 | [行业走势](references/industry-history.md) |
 | 看最新或指定模型日的各行业估值截面 | [行业截面](references/industry-snapshot.md) |
 | 查个券估值、按Q组比较、查看单券历史 | [个券估值](references/pricing.md) |
-| 理解网站中的拟蒙特卡洛与双低择券回测 | [择券表现](references/selection-strategy.md)（网站研究预览，尚无公开查询/绘图入口） |
+| 比较拟蒙特卡洛、双低和同券池等权组合的收益与回撤 | [择券表现](references/selection-strategy.md)（网页展示回测，策略结果可通过 HTTP API 查询） |
 
 通用截面分页、字段格式与分析表格脚本见 [query.md](references/query.md)。
-行业历史新接口按当前任务提供的候选连接验收，公网能力以工具发现为准。
 
 ## 分析指引
 

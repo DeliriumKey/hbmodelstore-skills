@@ -1,19 +1,20 @@
 # 行业转换与归因
 
 查看跨年份或 A 股、港股合计的行业集中度，使用 `industry-holdings`。接口直接读取
-hbdatahubx 已生成的报告期末分类，保留各股票的原市场、原行业和转换状态。
+股票行业模型已发布的期初报告日快照，保留各股票的原市场、原行业和转换状态。
 
 先用 `history` 确认基金与可用半年期，再查询该期的期初持仓。`period_end` 是 Brinson
 区间终点，分类日期是返回的 `classification_report_date`，即区间起点的自然报告期末。
 
 ```bash
 python scripts/query.py industry-holdings --fund-code 001323.OF --period-end 2021-06-30 \
-  --industry-level 2 --merge-to-2021 --merge-hk --model-only
+  --industry-level 3 --merge-hk --model-only
 ```
 
-脚本位于本模型的 `scripts/`。省略两个开关时，保留历史行业版本，A 股、港股分开。
-`--merge-to-2021` 将已审定的历史申万 2014 分类转为申万 2021；`--merge-hk` 将同一
-申万 2021 行业的两地股票汇总。只开后者不会自动转换申万 2014。一级、二级均可查询。
+脚本位于本模型的 `scripts/`。默认采用统一一级行业，A 股与港股分别归因。
+`--industry-level 1|2|3` 可分别查看一、二、三级行业；`--merge-hk` 将同一统一行业的两地股票汇总展示。
+显式使用 `--no-merge-to-2021` 或 `merge_to_2021=false` 可按期初原始申万分类查看（`2021-12-31` 前使用申万 2014，此后使用申万 2021）。
+原始分类没有三级时显示未分类，保留对应金额和权重。
 
 行业汇总与贡献由接口直接返回，`--model-only` 足够用于行业图。需要展开逐券披露权重时，
 改传 `--input-workbook fund-inputs.xlsx`；已有 JSON 和 Excel 可用
@@ -30,7 +31,12 @@ python scripts/query.py industry-holdings --fund-code 001323.OF --period-end 202
 合并后 `nav` 为净值比例，不能将 A 股和港股的市场内比例直接相加。归因权重沿用原结果的
 覆盖调整；持仓集中度仍展示披露权重。
 
-历史转换未覆盖或原始分类冲突时，保留原分类；无源分类的股票也保留在明细中。
+无法归类或缺少行业的股票保留在未分类组，明细继续保留。
+早期港股缺同期数据时沿用 2017-12-31 代理，具体见 `classification_date` 和 `decision_basis`。
+基准没有同业成分时，持仓保留本级行业，使用同市场最近有成分的上级行业收益；
+再无可用上级时回退到本市场成分篮子收益。`comparison_code` 与 `benchmark_level` 给出
+实际比较代码和层级，`0` 表示整个市场；未命中的行业基准权重和成分数仍为 0。
+转债正股按同一规则比较。
 按 `grouping_key` 分组，不用同名行业字符串强行合并。空收益贡献仍为空，不当作零。
 
 ## 两地同行业收益比较
@@ -57,15 +63,15 @@ Wind行业代码可能保留`.0`尾缀，匹配时只去掉这一字符串尾缀
 
 ## 查转换依据
 
-两张表由 hbdatahubx 维护，模型库同步同一版本，无需使用者另建映射。
+历史行业转换表和 A 股、港股行业对应表均来自股票行业模型。Brinson 接口按已发布归因结果对应的版本提供这两张表，无需自行建立映射。
 
 ```bash
 python scripts/query.py industry-mapping --table history --stock-code 000001.SZ --report-date 2020-12-31
 python scripts/query.py industry-mapping --table market
 ```
 
-`history` 的粒度是市场、股票、报告期，包含原一二级与目标一二级行业；`market` 是申万
-2021 一二级行业对应表，包含统一代码及已验证的 A 股、港股 Wind 代码。下一页使用
+`history` 的粒度是市场、股票、报告期，包含原始及目标一至三级行业；`market` 是申万
+2021 一至三级行业对应表，包含统一代码及已验证的 A 股、港股 Wind 代码（支持 `--industry-level 1|2|3` 筛选）。下一页使用
 `next_offset`；`mapping_version` 与原始文件校验值用于核对版本。
 
 公开接口为 `GET /models/fund-brinson-attribution/industry-holdings` 与

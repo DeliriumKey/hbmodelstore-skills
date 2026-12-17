@@ -44,7 +44,7 @@ MCP 提供方法文档、研究正文和 HTTP API 定义：
   `next_line` 非空时用它继续读取，不把首段当作全文。
 - `get_doc(path=..., section=...)` 只读一组实验。`section` 取搜索结果或正文首页的 `experiments[].id`；
   此时 `start_line`、`next_line` 相对该实验，不会续读到下一组配置。不同观察窗口、调仓周期、入选比例分别保留。
-- 更新历史：`get_doc(path="/docs/changelog")`。引用文档时保留返回的来源链接。
+- 引用文档时保留返回的来源链接。
 
 例如“利率债基金 60 日调仓 5% 入选”对应 `section="portfolio-rate-60d-top5"`，
 “利率债基金 60 日观察窗口 Rank IC”对应 `section="rank-ic-rate-60d"`，两者不是同一实验。
@@ -78,7 +78,7 @@ MCP 提供方法文档、研究正文和 HTTP API 定义：
 提供接口和响应 Schema 的起始行，可按需读取 `$ref` 指向的字段定义。无文档工具时读取同源
 [API Markdown](https://api.delirium.com.cn/llms.mdx/docs/api-reference/content.md)。
 
-按参考中的 HTTP 路径、参数和限额调用公开服务，不把 MCP 地址作为 REST 地址，使用 HTTP 参数名。已有 Skill 取数脚本满足需求时直接复用，不必另写客户端。
+按参考中的 HTTP 路径、参数和限额调用模型 API，不把 MCP 地址作为 REST 地址，使用 HTTP 参数名。已有 Skill 取数脚本满足需求时直接复用，不必另写客户端。
 
 ## 故障
 

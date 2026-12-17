@@ -32,23 +32,23 @@ def fetch(
     period_ends: list[str] | tuple[str, ...] | None = None,
     limit=40,
     industry_level=1,
-    merge_to_2021=False,
+    merge_to_2021=True,
     merge_hk=False,
     market_workbook=None,
     model_only=False,
 ):
     code = normalize_code(fund_code)
-    if industry_level not in (1, 2) or isinstance(industry_level, bool):
-        raise ValueError("industry_level must be 1 or 2")
+    if industry_level not in (1, 2, 3) or isinstance(industry_level, bool):
+        raise ValueError("industry_level must be 1, 2 or 3")
     if not isinstance(merge_to_2021, bool) or not isinstance(merge_hk, bool):
         raise ValueError("industry merge options must be booleans")
-    params = {"fund_code": code}
-    if industry_level != 1 or merge_to_2021 or merge_hk:
-        params.update(
-            industry_level=industry_level,
-            merge_to_2021=str(merge_to_2021).lower(),
-            merge_hk=str(merge_hk).lower(),
-        )
+    # Match the single-period request even when the server reads an older publication.
+    params = {
+        "fund_code": code,
+        "industry_level": industry_level,
+        "merge_to_2021": str(merge_to_2021).lower(),
+        "merge_hk": str(merge_hk).lower(),
+    }
     if endpoint == "history":
         if not 1 <= limit <= 40:
             raise ValueError("history limit must be between 1 and 40")

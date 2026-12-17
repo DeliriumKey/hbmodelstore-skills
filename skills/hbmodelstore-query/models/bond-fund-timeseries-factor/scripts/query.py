@@ -9,9 +9,11 @@ import urllib.parse
 from datetime import date
 
 from bond_fund_data import (
+    ALPHA_FUND_TYPES,
     ApiRequestError,
     fetch_json,
     query_data,
+    select_alpha_fund_type,
 )
 from bond_fund_data import (
     fetch_alpha_history as fetch_alpha_history_data,
@@ -252,6 +254,7 @@ def request_alpha_cross_section(
     sample_type: str | None,
     duration_bucket: int | None,
     alpha_weight: float | None,
+    fund_invest_type: str | None = None,
 ) -> int:
     params: list[tuple[str, str]] = []
     if model_date is not None:
@@ -265,6 +268,7 @@ def request_alpha_cross_section(
     except ApiRequestError as exc:
         print_error(exc)
         return 1
+    payload = select_alpha_fund_type(payload, fund_invest_type)
     if alpha_weight is not None:
         payload = add_combined_alpha_score(payload, alpha_weight)
     print(json.dumps({"ok": True, "data": payload}, ensure_ascii=False, default=str))
@@ -376,6 +380,7 @@ def parser() -> argparse.ArgumentParser:
         help="query 240-day Alpha and frozen 60-day residual-state cross-section",
     )
     alpha_cross_section.add_argument("--date", type=iso_date)
+    alpha_cross_section.add_argument("--fund-invest-type", choices=tuple(ALPHA_FUND_TYPES))
     alpha_cross_section.add_argument(
         "--sample-type",
         choices=tuple(ALPHA_SAMPLE_TYPES),
@@ -449,6 +454,7 @@ def main() -> int:
             args.sample_type,
             args.duration_bucket,
             args.alpha_weight,
+            args.fund_invest_type,
         )
 
     if args.command == "model-dates":
